@@ -36,3 +36,13 @@ test('normalizeHandle: returns null for non-string input', () => {
 test('normalizeHandle: returns null for "@" only (no body)', () => {
   assert.equal(normalizeHandle('@'), null);
 });
+
+test('normalizeHandle: returns null when handle contains internal space', () => {
+  assert.equal(normalizeHandle('@ hoge'), null);
+  assert.equal(normalizeHandle('  @ hoge  '), null);
+});
+
+test('normalizeHandle: returns null when handle contains tab or newline', () => {
+  assert.equal(normalizeHandle('@ho\tge'), null);
+  assert.equal(normalizeHandle('@ho\nge'), null);
+});
