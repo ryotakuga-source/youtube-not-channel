@@ -2,6 +2,16 @@
   'use strict';
 
   const STORAGE_KEY = 'blocklist';
+  const SETTINGS_KEY = 'settings';
+  const DEFAULT_SETTINGS = Object.freeze({ hideMixes: true });
+
+  function normalizeSettings(raw) {
+    if (!raw || typeof raw !== 'object') return { ...DEFAULT_SETTINGS };
+    return {
+      hideMixes: typeof raw.hideMixes === 'boolean' ? raw.hideMixes : DEFAULT_SETTINGS.hideMixes
+    };
+  }
+
   const { extractHandleFromUrl } = globalThis.YNC.handle;
 
   const listEl = document.getElementById('ync-list');
@@ -9,6 +19,7 @@
   const inputEl = document.getElementById('ync-input');
   const addBtn = document.getElementById('ync-add-btn');
   const errorEl = document.getElementById('ync-error');
+  const hideMixesEl = document.getElementById('ync-hide-mixes');
 
   async function loadBlocklist() {
     const data = await chrome.storage.local.get(STORAGE_KEY);
@@ -17,6 +28,20 @@
 
   async function saveBlocklist(list) {
     await chrome.storage.local.set({ [STORAGE_KEY]: list });
+  }
+
+  async function loadSettings() {
+    const data = await chrome.storage.local.get(SETTINGS_KEY);
+    return normalizeSettings(data[SETTINGS_KEY]);
+  }
+
+  async function saveSettings(settings) {
+    const normalized = normalizeSettings(settings);
+    await chrome.storage.local.set({ [SETTINGS_KEY]: normalized });
+  }
+
+  function renderSettings(settings) {
+    hideMixesEl.checked = settings.hideMixes;
   }
 
   function render(list) {
@@ -82,6 +107,9 @@
   }
 
   addBtn.addEventListener('click', onAdd);
+  hideMixesEl.addEventListener('change', async () => {
+    await saveSettings({ hideMixes: hideMixesEl.checked });
+  });
   inputEl.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') onAdd();
   });
@@ -89,13 +117,21 @@
   // 他タブ (= content.js) からの変更も popup に反映
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area !== 'local') return;
-    if (!Object.prototype.hasOwnProperty.call(changes, STORAGE_KEY)) return;
-    const newList = Array.isArray(changes[STORAGE_KEY].newValue)
-      ? changes[STORAGE_KEY].newValue
-      : [];
-    render(newList);
+    if (Object.prototype.hasOwnProperty.call(changes, STORAGE_KEY)) {
+      const newList = Array.isArray(changes[STORAGE_KEY].newValue)
+        ? changes[STORAGE_KEY].newValue
+        : [];
+      render(newList);
+    }
+    if (Object.prototype.hasOwnProperty.call(changes, SETTINGS_KEY)) {
+      renderSettings(normalizeSettings(changes[SETTINGS_KEY].newValue));
+    }
   });
 
-  loadBlocklist().then(render);
+  Promise.all([loadBlocklist(), loadSettings()])
+    .then(([list, settings]) => {
+      render(list);
+      renderSettings(settings);
+    });
 
 })();
