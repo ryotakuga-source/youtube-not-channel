@@ -124,6 +124,16 @@
 
       const displayName = (anchor.textContent || '').trim() || handle;
       return { handle, displayName };
+    },
+
+    isMixCard(card) {
+      const anchors = card.querySelectorAll('a[href]');
+      for (const a of anchors) {
+        if (globalThis.YNC.handle.isMixUrl(a.getAttribute('href'))) {
+          return true;
+        }
+      }
+      return false;
     }
   };
 
