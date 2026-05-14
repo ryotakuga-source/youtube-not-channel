@@ -154,6 +154,17 @@
         }
       }
       return false;
+    },
+
+    findShortsSections(root) {
+      const sections = root.querySelectorAll('ytd-rich-section-renderer');
+      const matches = [];
+      for (const section of sections) {
+        if (section.querySelector('a[href^="/shorts/"]')) {
+          matches.push(section);
+        }
+      }
+      return matches;
     }
   };
 
