@@ -172,6 +172,107 @@
     }
   };
 
+  // ----- notInterested モジュール -----
+  const MENU_BUTTON_SELECTORS = [
+    'ytd-menu-renderer yt-icon-button#button',
+    'ytd-menu-renderer button',
+    'button[aria-label="アクション メニュー"]',
+    'button[aria-label="Action menu"]'
+  ];
+
+  const MENU_POPUP_SELECTOR = 'tp-yt-iron-dropdown ytd-menu-popup-renderer';
+
+  const MENU_ITEM_SELECTORS = [
+    'ytd-menu-service-item-renderer',
+    'yt-list-item-view-model'
+  ].join(',');
+
+  const NOT_INTERESTED_LABELS = ['興味なし', 'Not interested'];
+
+  const NI_BUSY_ATTR = 'data-ync-ni-busy';
+
+  const notInterested = {
+    findMenuButton(card) {
+      for (const sel of MENU_BUTTON_SELECTORS) {
+        const el = card.querySelector(sel);
+        if (el) return el;
+      }
+      return null;
+    },
+
+    waitForMenu(timeoutMs) {
+      const intervalMs = 50;
+      const maxAttempts = Math.ceil(timeoutMs / intervalMs);
+      return new Promise((resolve) => {
+        let attempts = 0;
+        const tick = () => {
+          const popup = document.querySelector(MENU_POPUP_SELECTOR);
+          // popup が DOM 上に存在し、かつ visible (offsetParent で簡易判定)
+          if (popup && popup.offsetParent !== null) {
+            resolve(popup);
+            return;
+          }
+          attempts++;
+          if (attempts >= maxAttempts) {
+            resolve(null);
+            return;
+          }
+          setTimeout(tick, intervalMs);
+        };
+        tick();
+      });
+    },
+
+    findNotInterestedItem(menuRoot) {
+      const items = menuRoot.querySelectorAll(MENU_ITEM_SELECTORS);
+      for (const item of items) {
+        const formatted = item.querySelector('yt-formatted-string');
+        const text = (formatted ? formatted.textContent : item.textContent) || '';
+        const aria = item.getAttribute('aria-label') || '';
+        const haystack = (text + ' ' + aria).toLowerCase();
+        for (const label of NOT_INTERESTED_LABELS) {
+          if (haystack.includes(label.toLowerCase())) {
+            return item;
+          }
+        }
+      }
+      return null;
+    },
+
+    async trigger(card) {
+      // 連打ガード
+      if (card.getAttribute(NI_BUSY_ATTR) === '1') return;
+      card.setAttribute(NI_BUSY_ATTR, '1');
+
+      try {
+        const menuButton = notInterested.findMenuButton(card);
+        if (!menuButton) {
+          console.warn('[YNC] menu button not found on card');
+          return;
+        }
+        menuButton.click();
+
+        const menu = await notInterested.waitForMenu(1000);
+        if (!menu) {
+          console.warn('[YNC] menu did not open in time');
+          return;
+        }
+
+        const item = notInterested.findNotInterestedItem(menu);
+        if (!item) {
+          console.warn('[YNC] not-interested item not found');
+          document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+          return;
+        }
+        item.click();
+      } catch (e) {
+        console.error('[YNC] notInterested.trigger failed:', e);
+      } finally {
+        card.removeAttribute(NI_BUSY_ATTR);
+      }
+    }
+  };
+
   // ----- observer モジュール -----
   let mutationObserver = null;
 
