@@ -267,23 +267,27 @@
           console.warn('[YNC] menu button not found on card');
           // ---- 一時デバッグ (Task 43 で原因確定後に削除予定) ----
           const buttons = card.querySelectorAll('button, yt-icon-button, [role="button"]');
-          const buttonInfo = Array.from(buttons).map(el => ({
-            tag: el.tagName,
-            id: el.id,
-            cls: el.className,
-            aria: el.getAttribute('aria-label')
-          }));
           console.log('[YNC debug] card tag:', card.tagName);
-          console.log('[YNC debug] button-like elements in card:', buttonInfo);
-          const ytmenu = card.querySelector('ytd-menu-renderer');
-          console.log('[YNC debug] ytd-menu-renderer present:', !!ytmenu);
-          if (ytmenu) {
-            console.log('[YNC debug] ytd-menu-renderer outerHTML (first 600 chars):',
-              ytmenu.outerHTML.slice(0, 600));
+          console.log('[YNC debug] # button-like in card:', buttons.length);
+          buttons.forEach((el, i) => {
+            console.log('[YNC debug] btn[' + i + ']:', JSON.stringify({
+              tag: el.tagName,
+              id: el.id,
+              cls: el.className,
+              aria: el.getAttribute('aria-label')
+            }));
+          });
+          console.log('[YNC debug] ytd-menu-renderer in card:',
+            !!card.querySelector('ytd-menu-renderer'));
+          console.log('[YNC debug] ytd-menu-renderer in document:',
+            !!document.querySelector('ytd-menu-renderer'));
+          const interaction = card.querySelector('yt-interaction');
+          console.log('[YNC debug] yt-interaction in card:', !!interaction);
+          if (interaction) {
+            console.log('[YNC debug] yt-interaction outerHTML (first 800):',
+              interaction.outerHTML.slice(0, 800));
           }
-          // 階層的なヒント: card 直下の主要子要素
-          const topChildren = Array.from(card.children).map(c => c.tagName);
-          console.log('[YNC debug] direct children of card:', topChildren);
+          console.log('[YNC debug] card matches :hover:', card.matches(':hover'));
           // ---- /一時デバッグ ----
           return;
         }
