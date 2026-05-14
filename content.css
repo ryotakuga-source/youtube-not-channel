@@ -27,14 +27,15 @@ ytd-compact-video-renderer {
   padding: 0;
 }
 
-/* ブロックボタン: 右上 */
+/* ブロックボタン: 左上 (一番外) */
 .ync-block-btn {
-  right: 6px;
+  left: 6px;
 }
 
-/* 興味なしボタン: 左上 */
+/* 興味なしボタン: 左上 (× の隣)
+ * 28px ボタン + 6px 余白 = 34px、さらに 6px の左マージン → left: 40px */
 .ync-notinterested-btn {
-  left: 6px;
+  left: 40px;
 }
 
 /* hover 時 / フォーカス時に可視化 */
