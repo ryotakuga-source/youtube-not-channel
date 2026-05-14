@@ -70,12 +70,12 @@
     },
 
     extractChannel(card) {
-      // 1. ytd-channel-name 内の <a> を優先
-      let anchor = card.querySelector('ytd-channel-name a[href]');
+      // 1. /@xxx 形式の <a> を優先 (ハンドル抽出が確実)
+      let anchor = card.querySelector('a[href^="/@"]');
 
-      // 2. それが無ければカード内の /@xxx 形式の <a> を探す
+      // 2. それが無ければ ytd-channel-name の <a> にフォールバック
       if (!anchor) {
-        anchor = card.querySelector('a[href^="/@"]');
+        anchor = card.querySelector('ytd-channel-name a[href]');
       }
 
       if (!anchor) return null;
@@ -193,6 +193,7 @@
           hider.hideCard(card);
         } else {
           hider.unhideCard(card);
+          hider.injectBlockButton(card, ch, bootstrap.onBlockClicked);
         }
       }
     },
