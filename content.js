@@ -27,13 +27,16 @@
 
     async addToBlocklist(channel) {
       // channel = { handle, displayName, addedAt }
+      console.log('[YNC debug] addToBlocklist called with:', channel);
       try {
         const list = await storage.loadBlocklist();
         if (list.some(c => c.handle === channel.handle)) {
+          console.log('[YNC debug] addToBlocklist: already in list, skip');
           return list; // すでに存在
         }
         const next = list.concat([channel]);
         await chrome.storage.local.set({ [STORAGE_KEY]: next });
+        console.log('[YNC debug] addToBlocklist: stored, new size =', next.length);
         return next;
       } catch (e) {
         console.error('[YNC] addToBlocklist failed:', e);
@@ -60,6 +63,7 @@
         const newList = Array.isArray(changes[STORAGE_KEY].newValue)
           ? changes[STORAGE_KEY].newValue
           : [];
+        console.log('[YNC debug] onBlocklistChanged fired, newList:', newList);
         cb(newList);
       });
     },
@@ -166,6 +170,7 @@
       btn.addEventListener('click', (e) => {
         e.preventDefault();
         e.stopPropagation();
+        console.log('[YNC debug] block btn clicked, captured channel:', channel);
         onClick(channel);
       });
       card.appendChild(btn);
@@ -370,6 +375,8 @@
       // storage 変化を購読
       storage.onBlocklistChanged((newList) => {
         bootstrap.blockedHandles = new Set(newList.map(c => c.handle));
+        console.log('[YNC debug] bootstrap onBlocklistChanged, blockedHandles now:',
+          Array.from(bootstrap.blockedHandles));
         bootstrap.rescanAll();
       });
       storage.onSettingsChanged((newSettings) => {
@@ -407,6 +414,9 @@
 
     rescanAll() {
       const cards = detector.findVideoCards(document);
+      let hidden = 0;
+      let extracted = 0;
+      let nullCh = 0;
       for (const card of cards) {
         const isMix = detector.isMixCard(card);
 
@@ -423,16 +433,24 @@
           continue;
         }
 
-        if (!ch) continue;
+        if (!ch) {
+          nullCh++;
+          continue;
+        }
+        extracted++;
 
         if (bootstrap.blockedHandles.has(ch.handle)) {
+          console.log('[YNC debug] rescanAll: hideCard for', ch.handle);
           hider.hideCard(card);
+          hidden++;
         } else {
           hider.unhideCard(card);
           hider.injectBlockButton(card, ch, bootstrap.onBlockClicked);
           hider.injectNotInterestedButton(card, () => notInterested.trigger(card));
         }
       }
+      console.log('[YNC debug] rescanAll summary: total=' + cards.length
+        + ' extracted=' + extracted + ' nullCh=' + nullCh + ' hidden=' + hidden);
     },
 
     async onBlockClicked(channel) {
