@@ -2,7 +2,8 @@
 
 /* 動画カードを relative にして、ボタンを absolute で重ねられるようにする */
 ytd-rich-item-renderer,
-ytd-compact-video-renderer {
+ytd-compact-video-renderer,
+yt-lockup-view-model {
   position: relative;
 }
 
@@ -43,6 +44,8 @@ ytd-rich-item-renderer:hover .ync-block-btn,
 ytd-rich-item-renderer:hover .ync-notinterested-btn,
 ytd-compact-video-renderer:hover .ync-block-btn,
 ytd-compact-video-renderer:hover .ync-notinterested-btn,
+yt-lockup-view-model:hover .ync-block-btn,
+yt-lockup-view-model:hover .ync-notinterested-btn,
 .ync-block-btn:focus,
 .ync-notinterested-btn:focus {
   opacity: 1;

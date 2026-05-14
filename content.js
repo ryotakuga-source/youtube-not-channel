@@ -211,6 +211,10 @@
 
     injectNotInterestedButton(card, onClick) {
       if (card.getAttribute('data-ync-ni-button') === '1') return;
+      // メニューボタンを取れないカード (新しい yt-lockup-view-model の一部など) では
+      // 押しても trigger() が即失敗するので、最初からボタンを出さない。
+      // YouTube の DOM が変わって findMenuButton が対応したら自動的に復活する。
+      if (!notInterested.findMenuButton(card)) return;
       card.setAttribute('data-ync-ni-button', '1');
 
       const btn = document.createElement('button');
