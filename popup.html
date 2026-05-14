@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <title>YouTube Channel Blocker</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <header class="popup-header">
+    <h1>ブロック中のチャンネル</h1>
+  </header>
+
+  <section class="popup-add">
+    <input type="text" id="ync-input" placeholder="@hoge または https://www.youtube.com/@hoge">
+    <button id="ync-add-btn" type="button">追加</button>
+    <p id="ync-error" class="ync-error" aria-live="polite"></p>
+  </section>
+
+  <ul id="ync-list" class="popup-list"></ul>
+
+  <p id="ync-empty" class="popup-empty" hidden>ブロック中のチャンネルはありません</p>
+
+  <script src="lib/handle.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>
