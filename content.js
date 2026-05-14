@@ -89,9 +89,44 @@
     }
   };
 
+  // ----- hider モジュール -----
+  const HIDDEN_ATTR = 'data-ync-hidden';
+  const BUTTON_ATTR = 'data-ync-button';
+
+  const hider = {
+    hideCard(card) {
+      if (card.getAttribute(HIDDEN_ATTR) === '1') return;
+      card.setAttribute(HIDDEN_ATTR, '1');
+      card.style.display = 'none';
+    },
+
+    unhideCard(card) {
+      if (card.getAttribute(HIDDEN_ATTR) !== '1') return;
+      card.removeAttribute(HIDDEN_ATTR);
+      card.style.display = '';
+    },
+
+    injectBlockButton(card, channel, onClick) {
+      if (card.getAttribute(BUTTON_ATTR) === '1') return;
+      card.setAttribute(BUTTON_ATTR, '1');
+
+      const btn = document.createElement('button');
+      btn.className = 'ync-block-btn';
+      btn.type = 'button';
+      btn.title = `${channel.displayName} (${channel.handle}) をブロック`;
+      btn.textContent = '×';
+      btn.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        onClick(channel);
+      });
+      card.appendChild(btn);
+    }
+  };
+
   console.log('[YNC] content.js loaded');
 
-  // 動作確認用にウィンドウから storage / detector を触れるようにする (Task 11 で消す)
-  window.__YNC_DEBUG__ = { storage, detector };
+  // 動作確認用にウィンドウから storage / detector / hider を触れるようにする (Task 11 で消す)
+  window.__YNC_DEBUG__ = { storage, detector, hider };
 
 })();
