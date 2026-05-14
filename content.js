@@ -194,9 +194,13 @@
   const MENU_BUTTON_LABELS = ['その他の操作', 'More actions', 'アクション メニュー', 'Action menu'];
 
   const MENU_POPUP_SELECTORS = [
+    // 新 UI: tp-yt-iron-dropdown 内の yt-sheet-view-model (2026-05 時点のホーム)
+    'ytd-popup-container tp-yt-iron-dropdown yt-sheet-view-model',
+    // 旧 UI: ytd-menu-popup-renderer
+    'ytd-popup-container tp-yt-iron-dropdown ytd-menu-popup-renderer',
     'tp-yt-iron-dropdown ytd-menu-popup-renderer',
-    'ytd-popup-container ytd-menu-popup-renderer',
-    'tp-yt-iron-dropdown:not([aria-hidden="true"])'
+    // 汎用フォールバック: 開いている tp-yt-iron-dropdown 自体
+    'ytd-popup-container tp-yt-iron-dropdown'
   ];
 
   const MENU_ITEM_SELECTORS = [
@@ -233,6 +237,8 @@
     },
 
     waitForMenu(timeoutMs) {
+      // position:fixed の要素は offsetParent が null になるため、
+      // visible 判定は getBoundingClientRect().width/height で行う
       const intervalMs = 50;
       const maxAttempts = Math.ceil(timeoutMs / intervalMs);
       return new Promise((resolve) => {
@@ -240,9 +246,12 @@
         const tick = () => {
           for (const sel of MENU_POPUP_SELECTORS) {
             const popup = document.querySelector(sel);
-            if (popup && popup.offsetParent !== null) {
-              resolve(popup);
-              return;
+            if (popup) {
+              const rect = popup.getBoundingClientRect();
+              if (rect.width > 0 && rect.height > 0) {
+                resolve(popup);
+                return;
+              }
             }
           }
           attempts++;
@@ -300,8 +309,8 @@
           const popupContainer = document.querySelector('ytd-popup-container');
           console.log('[YNC debug] popup container present:', !!popupContainer);
           if (popupContainer) {
-            console.log('[YNC debug] popup container outerHTML (first 1000):',
-              popupContainer.outerHTML.slice(0, 1000));
+            console.log('[YNC debug] popup container outerHTML (first 3000):',
+              popupContainer.outerHTML.slice(0, 3000));
           }
           // ---- /一時デバッグ ----
           return;
@@ -312,8 +321,8 @@
           console.warn('[YNC] not-interested item not found');
           // ---- 一時デバッグ (新 UI 対応後に削除予定) ----
           console.log('[YNC debug] menu tag:', menu.tagName);
-          console.log('[YNC debug] menu outerHTML (first 1200):',
-            menu.outerHTML.slice(0, 1200));
+          console.log('[YNC debug] menu outerHTML (first 3000):',
+            menu.outerHTML.slice(0, 3000));
           // ---- /一時デバッグ ----
           document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
           return;
