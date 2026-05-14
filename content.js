@@ -56,10 +56,42 @@
     }
   };
 
-  // 後続タスクで detector / hider / observer / bootstrap を追加していく
+  // 後続タスクで hider / observer / bootstrap を追加していく
+
+  // ----- detector モジュール -----
+  const VIDEO_CARD_SELECTORS = [
+    'ytd-rich-item-renderer',
+    'ytd-compact-video-renderer'
+  ].join(',');
+
+  const detector = {
+    findVideoCards(root) {
+      return Array.from(root.querySelectorAll(VIDEO_CARD_SELECTORS));
+    },
+
+    extractChannel(card) {
+      // 1. ytd-channel-name 内の <a> を優先
+      let anchor = card.querySelector('ytd-channel-name a[href]');
+
+      // 2. それが無ければカード内の /@xxx 形式の <a> を探す
+      if (!anchor) {
+        anchor = card.querySelector('a[href^="/@"]');
+      }
+
+      if (!anchor) return null;
+
+      const href = anchor.getAttribute('href') || '';
+      const handle = globalThis.YNC.handle.extractHandleFromUrl(href);
+      if (!handle) return null;
+
+      const displayName = (anchor.textContent || '').trim() || handle;
+      return { handle, displayName };
+    }
+  };
+
   console.log('[YNC] content.js loaded');
 
-  // 動作確認用にウィンドウから storage を触れるようにする (Task 11 で消す)
-  window.__YNC_DEBUG__ = { storage };
+  // 動作確認用にウィンドウから storage / detector を触れるようにする (Task 11 で消す)
+  window.__YNC_DEBUG__ = { storage, detector };
 
 })();
