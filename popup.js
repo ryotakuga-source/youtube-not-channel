@@ -45,6 +45,46 @@
     return new Date().toISOString().slice(0, 10);
   }
 
+  function readFileAsText(file) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result || ''));
+      reader.onerror = () => reject(reader.error || new Error('read failed'));
+      reader.readAsText(file, 'utf-8');
+    });
+  }
+
+  function parseImportPayload(text) {
+    // 戻り値: { ok: true, entries: [...] } | { ok: false, message: '...' }
+    let parsed;
+    try {
+      parsed = JSON.parse(text);
+    } catch (_e) {
+      return { ok: false, message: 'JSON の読み込みに失敗しました。' };
+    }
+    if (!parsed || typeof parsed !== 'object') {
+      return { ok: false, message: 'ファイル形式が不正です。' };
+    }
+    if (!Array.isArray(parsed.blocklist)) {
+      return { ok: false, message: '"blocklist" 配列が見つかりません。' };
+    }
+    const entries = [];
+    for (const raw of parsed.blocklist) {
+      if (!raw || typeof raw !== 'object') continue;
+      if (typeof raw.handle !== 'string' || raw.handle.length === 0) continue;
+      entries.push({
+        handle: raw.handle,
+        displayName: typeof raw.displayName === 'string' && raw.displayName.length > 0
+          ? raw.displayName
+          : raw.handle,
+        addedAt: typeof raw.addedAt === 'number' && Number.isFinite(raw.addedAt)
+          ? raw.addedAt
+          : Date.now()
+      });
+    }
+    return { ok: true, entries };
+  }
+
   async function loadSettings() {
     const data = await chrome.storage.local.get(SETTINGS_KEY);
     return normalizeSettings(data[SETTINGS_KEY]);
@@ -152,6 +192,42 @@
     } catch (e) {
       console.error('[YNC] export failed:', e);
       setIoMessage('エクスポートに失敗しました。', true);
+    }
+  });
+
+  importBtn.addEventListener('click', () => {
+    setIoMessage('');
+    importFile.value = ''; // 同じファイルを連続で選んでも change が発火するようにリセット
+    importFile.click();
+  });
+
+  importFile.addEventListener('change', async () => {
+    const file = importFile.files && importFile.files[0];
+    if (!file) return;
+    try {
+      const text = await readFileAsText(file);
+      const result = parseImportPayload(text);
+      if (!result.ok) {
+        setIoMessage(result.message, true);
+        return;
+      }
+      const current = await loadBlocklist();
+      const knownHandles = new Set(current.map(c => c.handle));
+      const additions = [];
+      for (const entry of result.entries) {
+        if (knownHandles.has(entry.handle)) continue;
+        knownHandles.add(entry.handle);
+        additions.push(entry);
+      }
+      if (additions.length > 0) {
+        const next = current.concat(additions);
+        await saveBlocklist(next);
+        render(next);
+      }
+      setIoMessage(result.entries.length + ' 件中 ' + additions.length + ' 件を追加しました。');
+    } catch (e) {
+      console.error('[YNC] import failed:', e);
+      setIoMessage('インポートに失敗しました。', true);
     }
   });
 
