@@ -305,25 +305,12 @@
         const menu = await notInterested.waitForMenu(1000);
         if (!menu) {
           console.warn('[YNC] menu did not open in time');
-          // ---- 一時デバッグ (新 UI 対応後に削除予定) ----
-          const popupContainer = document.querySelector('ytd-popup-container');
-          console.log('[YNC debug] popup container present:', !!popupContainer);
-          if (popupContainer) {
-            console.log('[YNC debug] popup container outerHTML (first 3000):',
-              popupContainer.outerHTML.slice(0, 3000));
-          }
-          // ---- /一時デバッグ ----
           return;
         }
 
         const item = notInterested.findNotInterestedItem(menu);
         if (!item) {
           console.warn('[YNC] not-interested item not found');
-          // ---- 一時デバッグ (新 UI 対応後に削除予定) ----
-          console.log('[YNC debug] menu tag:', menu.tagName);
-          console.log('[YNC debug] menu outerHTML (first 3000):',
-            menu.outerHTML.slice(0, 3000));
-          // ---- /一時デバッグ ----
           document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
           return;
         }
