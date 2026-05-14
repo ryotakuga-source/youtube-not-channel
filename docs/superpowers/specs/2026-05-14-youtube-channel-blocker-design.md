@@ -626,3 +626,240 @@ DOM 操作中心で副作用が不可避なため、ピュア関数として切�
   他言語の YouTube UI では効かない。優先度低 (個人利用)。
 - **連打時の挙動**: メニューが開く前に再クリックすると複数回メニューを開く可能性。
   ガード属性 `data-ync-ni-busy` を立てて trigger 中は無視する設計で防ぐ。
+
+## 14. blocklist の export / import (機能追加、2026-05-14)
+
+### 14.1 目的
+
+ブロックリストを別 PC / 別 Chrome プロファイルに引き継いだり、
+ブラウザクラッシュ・拡張機能の破損に備えてバックアップしたりするための JSON 入出力を popup から行う。
+
+### 14.2 スコープ
+
+#### in scope
+
+- popup での **エクスポート** (現在の blocklist を JSON ファイルとしてダウンロード)
+- popup での **インポート** (JSON ファイルを読み込んで既存リストに **merge**)
+- 重複 (同じ handle) は スキップ
+- 構造不正な JSON は popup 上にエラー表示、storage には書き込まない
+
+#### out of scope
+
+- 設定 (`settings.hideMixes` 等) の export/import
+- クラウド同期 (`chrome.storage.sync`)
+- 自動バックアップスケジューラ
+- ZIP / 暗号化など binary 形式
+
+### 14.3 JSON フォーマット
+
+```json
+{
+  "version": 1,
+  "blocklist": [
+    {
+      "handle": "@example1",
+      "displayName": "Example チャンネル 1",
+      "addedAt": 1715000000000
+    }
+  ]
+}
+```
+
+- `version: 1` を必ず含む。将来 schema を変えるときの判別用。
+- `blocklist` は配列。各エントリは `{ handle, displayName, addedAt }`。
+- import 時は `displayName` と `addedAt` は任意 (欠落時は handle のコピーと `Date.now()` を補完)。
+- それ以外のキーは無視 (forward compatible)。
+
+### 14.4 ファイル名
+
+エクスポート時のファイル名は `youtube-channel-blocker-blocklist-YYYY-MM-DD.json`。
+日付は `new Date().toISOString().slice(0, 10)`。
+
+### 14.5 UI
+
+popup の最下部 (チャンネル一覧の下) に新セクション:
+
+```
+┌────────────────────────────┐
+│ ... 既存セクション ...        │
+├────────────────────────────┤
+│ [エクスポート] [インポート]   │
+│ p#ync-iotext (エラー表示用)  │
+└────────────────────────────┘
+```
+
+- ボタン 2 つを横並びに配置
+- 「インポート」ボタンは内部的に `<input type="file" accept="application/json">` を hidden で持ち、クリックで file picker を開く
+- import 完了 / エラーは `<p id="ync-io-msg" aria-live="polite">` に短いメッセージを出す (例: "23 件中 7 件を追加しました。" / "JSON の読み込みに失敗しました。")
+
+### 14.6 動作フロー
+
+#### export
+
+```
+ユーザーが「エクスポート」をクリック
+  │
+  ├─ chrome.storage.local.get('blocklist') で現在のリストを取得
+  │      失敗 → エラーメッセージ表示、ダウンロードは行わない
+  │
+  ├─ payload = { version: 1, blocklist: list }
+  ├─ Blob を作成 (type: 'application/json')
+  ├─ URL.createObjectURL でブロブ URL を作成
+  ├─ <a download="...json"> を一時的に作成してクリック
+  └─ URL.revokeObjectURL で後片付け
+```
+
+#### import
+
+```
+ユーザーが「インポート」をクリック
+  │
+  ├─ hidden の <input type="file"> を click() で開く
+  │
+  ├─ FileReader で UTF-8 として読み込む
+  │      読み取り失敗 → エラーメッセージ表示
+  │
+  ├─ JSON.parse
+  │      失敗 → エラーメッセージ表示
+  │
+  ├─ 構造検証:
+  │      - root が object
+  │      - root.blocklist が配列
+  │      失敗 → エラーメッセージ表示
+  │
+  ├─ 各エントリを正規化: handle が文字列でない / 空 → そのエントリだけスキップ
+  │
+  ├─ 現在の blocklist を読み込み、merge:
+  │      既存 handle Set と照合し、未知の handle だけ追加
+  │
+  ├─ chrome.storage.local.set で保存
+  │
+  └─ メッセージ表示: "N 件中 M 件を追加しました。"
+```
+
+### 14.7 影響範囲
+
+| ファイル | 変更内容 |
+|---|---|
+| `popup.html` | export/import 用 UI セクション追加 |
+| `popup.css` | ボタン群のスタイル |
+| `popup.js` | export / import の実装、メッセージ表示 |
+| `content.js` | 変更なし (storage.onBlocklistChanged 経由で自動反映される) |
+| `lib/handle.js` | 変更なし |
+
+## 15. Shorts 棚の非表示 (機能追加、2026-05-14)
+
+### 15.1 目的
+
+YouTube ホームに固定で表示される横スクロール「Shorts」棚を popup のトグルで一括非表示にする。
+ミックス非表示 (§12) と並列の独立設定。
+
+### 15.2 スコープ
+
+#### in scope
+
+- ホームの **Shorts 棚** (= `ytd-rich-section-renderer` で、内部の anchor href に `/shorts/` を含むもの) を丸ごと hide
+- popup の ON/OFF トグル (デフォルト ON)
+
+#### out of scope
+
+- ホームのおすすめグリッドに混ざる単発の Shorts 動画カード (既存「興味なし」で個別対応)
+- 検索結果ページの Shorts セクション
+- サイドバーの Shorts
+- 左ナビゲーションメニューの「Shorts」リンク
+
+### 15.3 ストレージスキーマ拡張
+
+```json
+{
+  "blocklist": [ ... ],
+  "settings": {
+    "hideMixes": true,
+    "hideShorts": true
+  }
+}
+```
+
+- `settings.hideShorts` が真偽値でない場合は `true` にフォールバック (= デフォルト ON)。
+- 既存の `hideMixes` と並列。
+
+### 15.4 UI
+
+popup の既存「ミックスリストを非表示」トグルの **下に**、同じ流儀でチェックボックスを追加。
+
+```
+[✓] ミックスリストを非表示にする  (既存)
+[✓] Shorts セクションを非表示にする  (新規)
+```
+
+- ID: `ync-hide-shorts`
+- 切替時、即 `chrome.storage.local.set({ settings: { hideMixes, hideShorts } })` を保存
+
+### 15.5 Shorts 棚の検出
+
+検出関数 `detector.findShortsSections(root)`:
+
+```js
+findShortsSections(root) {
+  const sections = root.querySelectorAll('ytd-rich-section-renderer');
+  const matches = [];
+  for (const section of sections) {
+    if (section.querySelector('a[href^="/shorts/"]')) {
+      matches.push(section);
+    }
+  }
+  return matches;
+}
+```
+
+ヒューリスティック: section 内に `/shorts/` 始まりの anchor が 1 つでもあれば Shorts 棚と判定。
+YouTube の section タイトル ("ショート", "Shorts") には依存しない (言語依存を避けるため)。
+
+### 15.6 動作
+
+`bootstrap.processRoot` と `rescanAll` に、ミックス処理の隣に Shorts 処理を追加:
+
+```js
+// Shorts 棚処理 (ループの外で 1 回だけ)
+if (bootstrap.settings.hideShorts) {
+  const shorts = detector.findShortsSections(document);
+  for (const section of shorts) hider.hideCard(section);
+} else {
+  const shorts = detector.findShortsSections(document);
+  for (const section of shorts) hider.unhideCard(section);
+}
+```
+
+`hider.hideCard` / `unhideCard` は既存の関数を再利用 (任意の要素を `display: none` 切替するだけのもの)。
+
+### 15.7 影響範囲
+
+| ファイル | 変更内容 |
+|---|---|
+| `popup.html` | 新トグル追加 |
+| `popup.css` | 変更なし (既存 `.popup-toggle` を使い回し) |
+| `popup.js` | `hideShorts` の読み書き、`renderSettings` に反映 |
+| `content.js` | `normalizeSettings` に `hideShorts` 追加、`detector.findShortsSections` 追加、`bootstrap` で Shorts 処理 |
+
+### 15.8 エラーハンドリング
+
+| 事象 | 対応 |
+|---|---|
+| `settings.hideShorts` が真偽値以外 | `true` にフォールバック |
+| `findShortsSections` が空配列 | 何もしない (= 棚が無いだけ。正常) |
+| YouTube が `ytd-rich-section-renderer` を別タグに変える | 検出できず素通り。手動チェックリストで気付き次第セレクタを更新 |
+
+### 15.9 テスト
+
+#### 単体テスト
+
+DOM 操作中心のため自動テストは追加しない。`normalizeSettings` の `hideShorts` fallback は popup.js 側にコピーされるが、これも単純なため省略。
+
+#### 手動テストチェックリスト
+
+- [ ] popup を開くと「Shorts セクションを非表示」トグルがあり、初期状態は ON
+- [ ] ホームに横スクロールの Shorts 棚があれば、それが消えている
+- [ ] トグルを OFF にすると、Shorts 棚が再表示される
+- [ ] 再度 ON にすると、また消える
+- [ ] ページをリロードしてもトグル状態が保持される
+- [ ] ホームのおすすめに混ざる単発 Shorts カードはこのトグルでは消えない (= 仕様通り)
