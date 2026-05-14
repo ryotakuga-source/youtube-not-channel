@@ -1,0 +1,38 @@
+/* YouTube Channel Blocker content script styles */
+
+/* 動画カードを relative にして、ボタンを absolute で重ねられるようにする */
+ytd-rich-item-renderer,
+ytd-compact-video-renderer {
+  position: relative;
+}
+
+/* ブロックボタン本体 */
+.ync-block-btn {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: none;
+  background-color: rgba(0, 0, 0, 0.75);
+  color: #fff;
+  font-size: 16px;
+  line-height: 28px;
+  text-align: center;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 120ms ease;
+  z-index: 10;
+  padding: 0;
+}
+
+ytd-rich-item-renderer:hover .ync-block-btn,
+ytd-compact-video-renderer:hover .ync-block-btn,
+.ync-block-btn:focus {
+  opacity: 1;
+}
+
+.ync-block-btn:hover {
+  background-color: rgba(204, 0, 0, 0.95);
+}
