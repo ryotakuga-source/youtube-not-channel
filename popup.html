@@ -15,6 +15,10 @@
       <input type="checkbox" id="ync-hide-mixes">
       <span>ミックスリストを非表示にする</span>
     </label>
+    <label class="popup-toggle">
+      <input type="checkbox" id="ync-hide-shorts">
+      <span>Shorts セクションを非表示にする</span>
+    </label>
   </section>
 
   <section class="popup-add">
@@ -26,6 +30,15 @@
   <ul id="ync-list" class="popup-list"></ul>
 
   <p id="ync-empty" class="popup-empty" hidden>ブロック中のチャンネルはありません</p>
+
+  <section class="popup-io">
+    <div class="popup-io-buttons">
+      <button id="ync-export-btn" type="button">エクスポート</button>
+      <button id="ync-import-btn" type="button">インポート</button>
+      <input type="file" id="ync-import-file" accept="application/json" hidden>
+    </div>
+    <p id="ync-io-msg" class="popup-io-msg" aria-live="polite"></p>
+  </section>
 
   <script src="lib/handle.js"></script>
   <script src="popup.js"></script>
