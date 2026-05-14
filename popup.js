@@ -21,6 +21,7 @@
   const addBtn = document.getElementById('ync-add-btn');
   const errorEl = document.getElementById('ync-error');
   const hideMixesEl = document.getElementById('ync-hide-mixes');
+  const hideShortsEl = document.getElementById('ync-hide-shorts');
 
   async function loadBlocklist() {
     const data = await chrome.storage.local.get(STORAGE_KEY);
@@ -43,6 +44,7 @@
 
   function renderSettings(settings) {
     hideMixesEl.checked = settings.hideMixes;
+    hideShortsEl.checked = settings.hideShorts;
   }
 
   function render(list) {
@@ -109,7 +111,13 @@
 
   addBtn.addEventListener('click', onAdd);
   hideMixesEl.addEventListener('change', async () => {
-    await saveSettings({ hideMixes: hideMixesEl.checked });
+    const current = await loadSettings();
+    await saveSettings({ ...current, hideMixes: hideMixesEl.checked });
+  });
+
+  hideShortsEl.addEventListener('change', async () => {
+    const current = await loadSettings();
+    await saveSettings({ ...current, hideShorts: hideShortsEl.checked });
   });
   inputEl.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') onAdd();
