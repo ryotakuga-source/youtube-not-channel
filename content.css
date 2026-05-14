@@ -6,11 +6,11 @@ ytd-compact-video-renderer {
   position: relative;
 }
 
-/* ブロックボタン本体 */
-.ync-block-btn {
+/* ブロックボタン & 興味なしボタン 共通スタイル */
+.ync-block-btn,
+.ync-notinterested-btn {
   position: absolute;
   top: 6px;
-  right: 6px;
   width: 28px;
   height: 28px;
   border-radius: 50%;
@@ -27,12 +27,30 @@ ytd-compact-video-renderer {
   padding: 0;
 }
 
+/* ブロックボタン: 右上 */
+.ync-block-btn {
+  right: 6px;
+}
+
+/* 興味なしボタン: 左上 */
+.ync-notinterested-btn {
+  left: 6px;
+}
+
+/* hover 時 / フォーカス時に可視化 */
 ytd-rich-item-renderer:hover .ync-block-btn,
+ytd-rich-item-renderer:hover .ync-notinterested-btn,
 ytd-compact-video-renderer:hover .ync-block-btn,
-.ync-block-btn:focus {
+ytd-compact-video-renderer:hover .ync-notinterested-btn,
+.ync-block-btn:focus,
+.ync-notinterested-btn:focus {
   opacity: 1;
 }
 
 .ync-block-btn:hover {
   background-color: rgba(204, 0, 0, 0.95);
+}
+
+.ync-notinterested-btn:hover {
+  background-color: rgba(120, 120, 120, 0.95);
 }
