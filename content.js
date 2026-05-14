@@ -124,6 +124,91 @@
     }
   };
 
+  // ----- observer モジュール -----
+  let mutationObserver = null;
+
+  const observer = {
+    start(processRoot) {
+      if (mutationObserver) return;
+      mutationObserver = new MutationObserver((mutations) => {
+        // 追加されたノード集合のうち、まだ未処理のカードを処理
+        // 効率より「漏れなく」を優先し、ドキュメント全体を再スキャンする
+        // (頻度はそれほど高くないので問題にならない)
+        processRoot(document);
+      });
+      mutationObserver.observe(document.body, {
+        childList: true,
+        subtree: true
+      });
+    },
+
+    stop() {
+      if (!mutationObserver) return;
+      mutationObserver.disconnect();
+      mutationObserver = null;
+    }
+  };
+
+  // ----- bootstrap -----
+  const bootstrap = {
+    blockedHandles: new Set(),
+
+    async init() {
+      const list = await storage.loadBlocklist();
+      bootstrap.blockedHandles = new Set(list.map(c => c.handle));
+
+      // 既存カードを処理
+      bootstrap.processRoot(document);
+
+      // 監視開始
+      observer.start(bootstrap.processRoot);
+
+      // storage 変化を購読
+      storage.onBlocklistChanged((newList) => {
+        bootstrap.blockedHandles = new Set(newList.map(c => c.handle));
+        bootstrap.rescanAll();
+      });
+    },
+
+    processRoot(root) {
+      const cards = detector.findVideoCards(root);
+      for (const card of cards) {
+        const ch = detector.extractChannel(card);
+        if (!ch) continue;
+        if (bootstrap.blockedHandles.has(ch.handle)) {
+          hider.hideCard(card);
+        } else {
+          // 表示中で、かつまだボタンを差し込んでいないカードにボタンを差し込む
+          hider.injectBlockButton(card, ch, bootstrap.onBlockClicked);
+        }
+      }
+    },
+
+    rescanAll() {
+      const cards = detector.findVideoCards(document);
+      for (const card of cards) {
+        const ch = detector.extractChannel(card);
+        if (!ch) continue;
+        if (bootstrap.blockedHandles.has(ch.handle)) {
+          hider.hideCard(card);
+        } else {
+          hider.unhideCard(card);
+        }
+      }
+    },
+
+    async onBlockClicked(channel) {
+      await storage.addToBlocklist({
+        handle: channel.handle,
+        displayName: channel.displayName,
+        addedAt: Date.now()
+      });
+      // onBlocklistChanged 経由で rescanAll が呼ばれる
+    }
+  };
+
+  bootstrap.init();
+
   console.log('[YNC] content.js loaded');
 
   // 動作確認用にウィンドウから storage / detector / hider を触れるようにする (Task 11 で消す)
