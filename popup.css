@@ -19,6 +19,27 @@ body {
   font-weight: 600;
 }
 
+.popup-settings {
+  padding: 10px 16px;
+  border-bottom: 1px solid #eee;
+}
+
+.popup-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  cursor: pointer;
+  user-select: none;
+}
+
+.popup-toggle input[type="checkbox"] {
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  cursor: pointer;
+}
+
 .popup-add {
   display: flex;
   flex-wrap: wrap;
