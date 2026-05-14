@@ -473,3 +473,156 @@ for each card:
 - [ ] ページをリロードしてもトグルの設定が保持される
 - [ ] ミックスカードにはブロックボタン (×) は表示されない
 - [ ] 通常の動画カードはトグル ON/OFF に関係なく従来通り表示される
+
+## 13. 動画単位「興味なし」ボタン (機能追加、2026-05-14)
+
+### 13.1 目的
+
+チャンネル単位のブロック (§4-7) ほど厳しくはないが「この動画は見たくない」というケースが多い。
+YouTube 公式の「…」→「興味なし」は手数が多くて使う気が起きないので、
+カード左上にワンクリックボタンを追加し、公式の「興味なし」を内部的に発火させる。
+
+YouTube の推薦アルゴリズムに「興味なし」のシグナルを送ることで類似コンテンツの出現も
+中長期的に減らせる、というのが「ローカル非表示」案ではなく公式発火を採用した理由。
+
+### 13.2 スコープ
+
+#### in scope
+
+- ホームのおすすめおよび動画ページサイドバーの動画カード (= 既存スコープと同じ)
+- カード左上に「興味なし」ボタンを差し込む
+- ボタンクリックで YouTube 公式の「興味なし」操作を自動実行
+- ミックスカード / ブロック済みチャンネルカードにはボタンを出さない (既に hide されるため意味なし)
+
+#### out of scope
+
+- ローカル非表示フォールバック
+- 「興味なし」結果の永続記録 (YouTube 側のアカウントが保持する)
+- popup での個別動画ブラックリスト管理 UI
+- 「興味なし」のキャンセル/取り消し操作
+
+### 13.3 UI
+
+- 位置: カード左上 (`top: 6px; left: 6px;`) — 既存ブロックボタン (右上) と被らない
+- 形状・サイズ: 既存ブロックボタンと同じ円形 (28×28、半透明黒背景)
+- アイコン: Unicode 記号「⊘」(U+2298, circled division slash) を `textContent` に入れる
+- `title` 属性: "この動画を興味なしにする"
+- 表示条件: カードに hover した時のみ visible (既存ブロックボタンと同じ流儀)
+- hover 時の色: 灰色 (`rgba(120, 120, 120, 0.95)`)
+- CSS クラス: `.ync-notinterested-btn`
+- 二重差し込み防止属性: `data-ync-ni-button="1"`
+
+### 13.4 動作フロー
+
+```
+ユーザーがボタンをクリック
+  │
+  ▼
+notInterested.trigger(card)
+  │
+  ├─ card.getAttribute('data-ync-ni-busy') === '1' ?
+  │     → yes: 何もせず終了 (連打ガード)
+  │     → no: setAttribute('data-ync-ni-busy', '1') してから続行
+  │
+  ├─ findMenuButton(card)
+  │     │
+  │     ├─ 見つかった → click()
+  │     └─ 見つからない → console.warn + finally で busy 解除
+  │
+  ├─ waitForMenu(timeoutMs=1000)
+  │     │
+  │     ├─ メニュー要素が出現 → 続行
+  │     └─ タイムアウト → console.warn + finally で busy 解除
+  │
+  ├─ findNotInterestedItem(menuRoot)
+  │     │
+  │     ├─ 「興味なし」/「Not interested」項目を発見 → click()
+  │     └─ 見つからない → ESC キーでメニューを閉じて console.warn
+  │
+  └─ finally: busy 解除 (= removeAttribute('data-ync-ni-busy'))
+        (以降は YouTube がカードを消す/置換する)
+```
+
+### 13.5 YouTube DOM への依存
+
+YouTube は内部 DOM を変更することがあるので、複数のセレクタを OR で試す方針。
+
+#### カード内「…」ボタンの候補セレクタ
+
+優先順:
+1. `ytd-menu-renderer yt-icon-button#button` (現行の最も典型的な形)
+2. `ytd-menu-renderer button` (上記でだめなときの汎用フォールバック)
+3. `button[aria-label="アクション メニュー"]` / `button[aria-label="Action menu"]` (言語別)
+
+最初にマッチした 1 つを使う。
+
+#### ポップアップメニューの待機
+
+「…」ボタンを click すると、メニューは body 直下の `ytd-popup-container` に
+非同期で生成される。50ms 間隔で `document.querySelector('tp-yt-iron-dropdown ytd-menu-popup-renderer')`
+を polling し、見つかった時点で次に進む。
+最大 1000ms (20 回) で諦める。
+
+#### メニュー項目の候補セレクタとテキスト判定
+
+メニュー内の各項目は `ytd-menu-service-item-renderer` または
+`yt-list-item-view-model` (新 UI)。
+
+各項目から:
+- `yt-formatted-string` の `textContent`
+- もしくはルート要素の `aria-label`
+
+を取り出して、以下のいずれかを含むか判定:
+- "興味なし" (日本語)
+- "Not interested" (英語)
+
+最初にマッチした項目を click。
+
+### 13.6 既存モジュールへの影響
+
+| モジュール | 変更内容 |
+|---|---|
+| `content.js: notInterested` | 新規モジュール (`findMenuButton`, `waitForMenu`, `findNotInterestedItem`, `trigger`) |
+| `content.js: hider` | `injectNotInterestedButton(card, onClick)` を追加 |
+| `content.js: bootstrap` | `processRoot` / `rescanAll` の「ブロックされていない通常カード」分岐で `injectNotInterestedButton` も呼ぶ |
+| `content.css` | `.ync-notinterested-btn` のスタイル追加。既存 `.ync-block-btn` と共通プロパティをセレクタ列挙で DRY 化 |
+| `README.md` | 使い方 + 手動チェックリストに追記 |
+
+`lib/handle.js`、`manifest.json`、popup.* には変更なし。
+
+### 13.7 エラーハンドリング
+
+| 事象 | 対応 |
+|---|---|
+| 「…」ボタンが見つからない | `console.warn('[YNC] menu button not found')`、何もしない |
+| メニューが 1000ms 以内に出現しない | `console.warn('[YNC] menu did not open in time')` |
+| 「興味なし」項目が見つからない | メニューを閉じるため body に `Escape` の KeyboardEvent を dispatch、`console.warn('[YNC] not-interested item not found')` |
+| ボタンクリック時の例外 | try/catch で握り潰し、`console.error` |
+
+ローカルフォールバックは行わない (= YouTube が DOM 変更した場合は壊れたまま、ユーザーが気づいた時点で修正)。
+
+### 13.8 テスト
+
+#### 単体テスト
+
+DOM 操作中心で副作用が不可避なため、ピュア関数として切り出せるものがない。
+自動テストは追加しない。
+
+#### 手動テストチェックリスト (README 追記)
+
+- [ ] 通常の動画カードに hover すると、左上に ⊘ ボタンが出る
+- [ ] ⊘ ボタンを押すとそのカードが消える (YouTube の「興味なし」結果)
+- [ ] Console にエラーが出ない (警告のみは許容)
+- [ ] ミックスカード (hideMixes ON 時) には ⊘ ボタンが出ない (そもそも hide されているため)
+- [ ] チャンネル別ブロック済みカードには ⊘ ボタンが出ない (同上)
+- [ ] ⊘ ボタンを押した直後、押下処理が完了する前に同じカードを連打しても複数回発火しない (idempotent)
+
+### 13.9 既知のリスク
+
+- **YouTube DOM 変更**: メニューの実装は YouTube 内部で時折変わる。
+  特に「…」ボタンやメニュー項目のテキストが変わると壊れる。
+  「壊れたら気付いて直す」運用は §10 と一貫。
+- **言語依存**: 「興味なし」のテキスト判定は日英のみ対応。
+  他言語の YouTube UI では効かない。優先度低 (個人利用)。
+- **連打時の挙動**: メニューが開く前に再クリックすると複数回メニューを開く可能性。
+  ガード属性 `data-ync-ni-busy` を立てて trigger 中は無視する設計で防ぐ。
