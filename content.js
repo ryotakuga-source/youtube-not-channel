@@ -190,19 +190,21 @@
   };
 
   // ----- notInterested モジュール -----
-  const MENU_BUTTON_SELECTORS = [
-    'ytd-menu-renderer yt-icon-button#button',
-    'ytd-menu-renderer button',
-    'button[aria-label="アクション メニュー"]',
-    'button[aria-label="Action menu"]'
-  ];
+  // YouTube は新旧の DOM が混在しうるので、各探索は複数候補を順に試す
+  const MENU_BUTTON_LABELS = ['その他の操作', 'More actions', 'アクション メニュー', 'Action menu'];
 
-  const MENU_POPUP_SELECTOR = 'tp-yt-iron-dropdown ytd-menu-popup-renderer';
+  const MENU_POPUP_SELECTORS = [
+    'tp-yt-iron-dropdown ytd-menu-popup-renderer',
+    'ytd-popup-container ytd-menu-popup-renderer',
+    'tp-yt-iron-dropdown:not([aria-hidden="true"])'
+  ];
 
   const MENU_ITEM_SELECTORS = [
     'ytd-menu-service-item-renderer',
-    'yt-list-item-view-model'
-  ].join(',');
+    'yt-list-item-view-model',
+    'tp-yt-paper-item',
+    '[role="menuitem"]'
+  ];
 
   const NOT_INTERESTED_LABELS = ['興味なし', 'Not interested'];
 
@@ -210,9 +212,22 @@
 
   const notInterested = {
     findMenuButton(card) {
-      for (const sel of MENU_BUTTON_SELECTORS) {
-        const el = card.querySelector(sel);
-        if (el) return el;
+      // 1. 新旧の aria-label 完全一致
+      for (const label of MENU_BUTTON_LABELS) {
+        const btn = card.querySelector('button[aria-label="' + label + '"]');
+        if (btn) return btn;
+      }
+      // 2. 旧 UI: ytd-menu-renderer (後方互換)
+      const legacy = card.querySelector('ytd-menu-renderer yt-icon-button#button')
+        || card.querySelector('ytd-menu-renderer button');
+      if (legacy) return legacy;
+      // 3. 部分一致フォールバック (誤検出リスクを minimize するため最後)
+      const buttons = card.querySelectorAll('button[aria-label]');
+      for (const btn of buttons) {
+        const aria = btn.getAttribute('aria-label') || '';
+        if (aria.includes('その他の操作') || /more\s*actions?/i.test(aria)) {
+          return btn;
+        }
       }
       return null;
     },
@@ -223,11 +238,12 @@
       return new Promise((resolve) => {
         let attempts = 0;
         const tick = () => {
-          const popup = document.querySelector(MENU_POPUP_SELECTOR);
-          // popup が DOM 上に存在し、かつ visible (offsetParent で簡易判定)
-          if (popup && popup.offsetParent !== null) {
-            resolve(popup);
-            return;
+          for (const sel of MENU_POPUP_SELECTORS) {
+            const popup = document.querySelector(sel);
+            if (popup && popup.offsetParent !== null) {
+              resolve(popup);
+              return;
+            }
           }
           attempts++;
           if (attempts >= maxAttempts) {
@@ -241,7 +257,15 @@
     },
 
     findNotInterestedItem(menuRoot) {
-      const items = menuRoot.querySelectorAll(MENU_ITEM_SELECTORS);
+      // 候補セレクタを順に試して、最初にヒットした集合で判定する
+      let items = [];
+      for (const sel of MENU_ITEM_SELECTORS) {
+        const found = menuRoot.querySelectorAll(sel);
+        if (found.length > 0) {
+          items = Array.from(found);
+          break;
+        }
+      }
       for (const item of items) {
         const formatted = item.querySelector('yt-formatted-string');
         const text = (formatted ? formatted.textContent : item.textContent) || '';
@@ -265,30 +289,6 @@
         const menuButton = notInterested.findMenuButton(card);
         if (!menuButton) {
           console.warn('[YNC] menu button not found on card');
-          // ---- 一時デバッグ (Task 43 で原因確定後に削除予定) ----
-          const buttons = card.querySelectorAll('button, yt-icon-button, [role="button"]');
-          console.log('[YNC debug] card tag:', card.tagName);
-          console.log('[YNC debug] # button-like in card:', buttons.length);
-          buttons.forEach((el, i) => {
-            console.log('[YNC debug] btn[' + i + ']:', JSON.stringify({
-              tag: el.tagName,
-              id: el.id,
-              cls: el.className,
-              aria: el.getAttribute('aria-label')
-            }));
-          });
-          console.log('[YNC debug] ytd-menu-renderer in card:',
-            !!card.querySelector('ytd-menu-renderer'));
-          console.log('[YNC debug] ytd-menu-renderer in document:',
-            !!document.querySelector('ytd-menu-renderer'));
-          const interaction = card.querySelector('yt-interaction');
-          console.log('[YNC debug] yt-interaction in card:', !!interaction);
-          if (interaction) {
-            console.log('[YNC debug] yt-interaction outerHTML (first 800):',
-              interaction.outerHTML.slice(0, 800));
-          }
-          console.log('[YNC debug] card matches :hover:', card.matches(':hover'));
-          // ---- /一時デバッグ ----
           return;
         }
         menuButton.click();
@@ -296,12 +296,25 @@
         const menu = await notInterested.waitForMenu(1000);
         if (!menu) {
           console.warn('[YNC] menu did not open in time');
+          // ---- 一時デバッグ (新 UI 対応後に削除予定) ----
+          const popupContainer = document.querySelector('ytd-popup-container');
+          console.log('[YNC debug] popup container present:', !!popupContainer);
+          if (popupContainer) {
+            console.log('[YNC debug] popup container outerHTML (first 1000):',
+              popupContainer.outerHTML.slice(0, 1000));
+          }
+          // ---- /一時デバッグ ----
           return;
         }
 
         const item = notInterested.findNotInterestedItem(menu);
         if (!item) {
           console.warn('[YNC] not-interested item not found');
+          // ---- 一時デバッグ (新 UI 対応後に削除予定) ----
+          console.log('[YNC debug] menu tag:', menu.tagName);
+          console.log('[YNC debug] menu outerHTML (first 1200):',
+            menu.outerHTML.slice(0, 1200));
+          // ---- /一時デバッグ ----
           document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
           return;
         }
