@@ -361,6 +361,7 @@
         } else {
           // data-ync-button が既に付いていれば injectBlockButton は何もしない (idempotent)
           hider.injectBlockButton(card, ch, bootstrap.onBlockClicked);
+          hider.injectNotInterestedButton(card, () => notInterested.trigger(card));
         }
       }
     },
@@ -390,6 +391,7 @@
         } else {
           hider.unhideCard(card);
           hider.injectBlockButton(card, ch, bootstrap.onBlockClicked);
+          hider.injectNotInterestedButton(card, () => notInterested.trigger(card));
         }
       }
     },
