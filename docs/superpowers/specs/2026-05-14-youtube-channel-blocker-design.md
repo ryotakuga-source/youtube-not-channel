@@ -321,4 +321,155 @@ storage モジュールの追加/削除/正規化と、入力 URL からの hand
 
 ## 11. 未決事項
 
-なし。本ドキュメントの内容で実装計画 (writing-plans) に進む。
+MVP (§1-10) に関してはなし。
+追加機能 §12 は MVP 実装完了後に着手する。
+
+## 12. ミックスリスト非表示 (機能追加、2026-05-14)
+
+### 12.1 目的
+
+YouTube が自動生成する「ミックスリスト」(別名 Mix / Radio) はおすすめに頻繁に混ざる。
+これを popup のトグルで一括非表示にする。
+チャンネル単位のブロック (§4-7) とは独立した別軸の設定として共存。
+
+### 12.2 スコープ
+
+#### in scope
+
+- 自動生成ミックス (YouTube が生成する Mix 系プレイリストカード) の非表示
+- ホームのおすすめ + 動画ページサイドバー (既存スコープと同じ)
+- popup の ON/OFF トグル
+- デフォルト ON (= 非表示)
+
+#### out of scope
+
+- ユーザーが手動で作成したプレイリスト
+- 検索結果ページのミックス
+- 「あとで見る」「マイミックス」などの非自動生成系コレクション
+
+### 12.3 ミックス判定ロジック
+
+YouTube のミックスは、動画リンクのクエリパラメータ `list` の値が `RD` で始まる
+という共通点を持つ。
+
+| プレフィックス | 種類 |
+|---|---|
+| `RDMM` | Music Mix (アーティスト系) |
+| `RDQM` | Personalized Mix (個人化ミックス) |
+| `RDEM` | Easy Mix |
+| `RD<videoId>` | 単一動画起点のミックス |
+| `PL...` / `LL...` / `WL` 等 | 通常プレイリスト・あとで見る (非ミックス、判定対象外) |
+
+これを利用し、ピュア関数 `isMixUrl(href)` を `lib/handle.js` に追加する。
+
+- href から URL を組み立てて `searchParams.get('list')` を取得
+- 値が空でなく `RD` で始まれば `true`
+- それ以外 (取得失敗、空、`PL` 等) は `false`
+
+カード単位の判定 `detector.isMixCard(card)` は、カード内の `a[href]` を走査し、
+1 つでも `isMixUrl(href) === true` のリンクがあれば mix カードと判定する。
+
+### 12.4 ストレージスキーマ拡張
+
+`chrome.storage.local` に `settings` キーを追加。
+
+```json
+{
+  "blocklist": [ ... ],
+  "settings": {
+    "hideMixes": true
+  }
+}
+```
+
+- `settings` キーが存在しない場合は `{ hideMixes: true }` をデフォルトとして扱う
+- `settings.hideMixes` が真偽値以外の場合も `true` にフォールバック
+- 将来別設定を増やすことを想定し、フラットなトップレベル `hideMixes` ではなく
+  `settings` ネストにする
+
+### 12.5 popup UI
+
+popup ヘッダーの直下、チャンネル追加欄の上に独立した「設定」セクションを追加。
+
+```
+┌───────────────────────────┐
+│ ブロック中のチャンネル        │  ← ヘッダー (既存)
+├───────────────────────────┤
+│ [✓] ミックスリストを非表示    │  ← 新規
+├───────────────────────────┤
+│ [@hoge ... ] [追加]         │  ← 既存
+│ (チャンネル一覧)              │
+└───────────────────────────┘
+```
+
+- `<input type="checkbox">` + ラベル
+- ID 例: `ync-hide-mixes`
+- 切替時、即座に `chrome.storage.local.set({ settings: { hideMixes: <bool> } })` を呼ぶ
+- 起動時に現在の設定を読んで checkbox の `checked` を反映
+- `storage.onChanged` で他コンテキスト (= 他タブの popup) の変更も拾う
+
+### 12.6 既存モジュールへの影響
+
+| モジュール | 変更内容 |
+|---|---|
+| `lib/handle.js` | `isMixUrl(href)` を追加 (export, UMD で公開) |
+| `content.js: storage` | `loadSettings()` / `saveSettings(s)` / `onSettingsChanged(cb)` を追加 (blocklist と並列) |
+| `content.js: detector` | `isMixCard(card)` を追加 |
+| `content.js: bootstrap` | `settings` を state に持ち、init() で読み込み、`onSettingsChanged` を購読。`processRoot` / `rescanAll` でミックス判定を組み込む |
+
+### 12.7 処理フロー (追加分)
+
+`processRoot` の更新版:
+
+```
+for each card:
+  channel = extractChannel(card)
+  isMix = detector.isMixCard(card)
+
+  if isMix && bootstrap.settings.hideMixes:
+    hideCard(card)
+    continue                     // ブロックボタンは付けない
+
+  if channel == null:
+    continue                     // 既存挙動
+
+  if channel in blocked:
+    hideCard(card)
+  else:
+    injectBlockButton(card, channel, onBlockClicked)
+```
+
+`rescanAll` も同様にミックス判定を最初に行う。
+ミックスかつ `hideMixes=true` ならカードを隠す。`hideMixes=false` に切り替わったら
+ミックスカードは `unhideCard` する (ブロックリストに該当しない限り)。
+
+### 12.8 エラーハンドリング
+
+| 事象 | 対応 |
+|---|---|
+| `settings` キーが無い | デフォルト `{ hideMixes: true }` を使う |
+| `settings.hideMixes` が真偽値以外 | `true` にフォールバック |
+| `isMixUrl` の URL parse 失敗 | `false` を返す (= 安全側、通常カード扱い) |
+| カード内に `a[href]` が無い | 非ミックスとして扱う |
+
+### 12.9 テスト
+
+#### 単体テスト (node:test)
+
+`isMixUrl` は副作用なしのピュア関数なので `test/handle.test.js` に追加:
+
+- `isMixUrl('https://www.youtube.com/watch?v=abc&list=RDMM123')` → `true`
+- `isMixUrl('https://www.youtube.com/watch?v=abc&list=PLxyz')` → `false`
+- `isMixUrl('/watch?v=abc&list=RD123')` → `true` (パス形式)
+- `isMixUrl('https://www.youtube.com/watch?v=abc')` → `false` (list 無し)
+- `isMixUrl(null) / isMixUrl('')` → `false`
+
+#### 手動テスト (README 追記)
+
+- [ ] popup を開くと「ミックスリストを非表示」トグルがあり、初期状態は ON
+- [ ] トグル ON のとき、ホームと再生ページのミックスカードが消える
+- [ ] トグルを OFF にすると、ミックスカードが再表示される
+- [ ] トグルを再度 ON にすると、また消える
+- [ ] ページをリロードしてもトグルの設定が保持される
+- [ ] ミックスカードにはブロックボタン (×) は表示されない
+- [ ] 通常の動画カードはトグル ON/OFF に関係なく従来通り表示される
