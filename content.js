@@ -117,9 +117,12 @@
   // 後続タスクで hider / observer / bootstrap を追加していく
 
   // ----- detector モジュール -----
+  // YouTube の新 UI では従来の ytd-* タグから yt-lockup-view-model への移行が
+  // 進んでいる (2026-05 時点で /feed/history 等で混在)。両方拾う。
   const VIDEO_CARD_SELECTORS = [
     'ytd-rich-item-renderer',
-    'ytd-compact-video-renderer'
+    'ytd-compact-video-renderer',
+    'yt-lockup-view-model'
   ].join(',');
 
   const detector = {
