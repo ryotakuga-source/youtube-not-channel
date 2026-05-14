@@ -22,6 +22,10 @@
   const errorEl = document.getElementById('ync-error');
   const hideMixesEl = document.getElementById('ync-hide-mixes');
   const hideShortsEl = document.getElementById('ync-hide-shorts');
+  const exportBtn = document.getElementById('ync-export-btn');
+  const importBtn = document.getElementById('ync-import-btn');
+  const importFile = document.getElementById('ync-import-file');
+  const ioMsgEl = document.getElementById('ync-io-msg');
 
   async function loadBlocklist() {
     const data = await chrome.storage.local.get(STORAGE_KEY);
@@ -30,6 +34,15 @@
 
   async function saveBlocklist(list) {
     await chrome.storage.local.set({ [STORAGE_KEY]: list });
+  }
+
+  function setIoMessage(text, isError) {
+    ioMsgEl.textContent = text || '';
+    ioMsgEl.classList.toggle('error', !!isError);
+  }
+
+  function todayStamp() {
+    return new Date().toISOString().slice(0, 10);
   }
 
   async function loadSettings() {
@@ -119,6 +132,29 @@
     const current = await loadSettings();
     await saveSettings({ ...current, hideShorts: hideShortsEl.checked });
   });
+
+  exportBtn.addEventListener('click', async () => {
+    setIoMessage('');
+    try {
+      const list = await loadBlocklist();
+      const payload = { version: 1, blocklist: list };
+      const json = JSON.stringify(payload, null, 2);
+      const blob = new Blob([json], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'youtube-channel-blocker-blocklist-' + todayStamp() + '.json';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      setIoMessage(list.length + ' 件をエクスポートしました。');
+    } catch (e) {
+      console.error('[YNC] export failed:', e);
+      setIoMessage('エクスポートに失敗しました。', true);
+    }
+  });
+
   inputEl.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') onAdd();
   });
