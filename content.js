@@ -2,6 +2,15 @@
   'use strict';
 
   const STORAGE_KEY = 'blocklist';
+  const SETTINGS_KEY = 'settings';
+  const DEFAULT_SETTINGS = Object.freeze({ hideMixes: true });
+
+  function normalizeSettings(raw) {
+    if (!raw || typeof raw !== 'object') return { ...DEFAULT_SETTINGS };
+    return {
+      hideMixes: typeof raw.hideMixes === 'boolean' ? raw.hideMixes : DEFAULT_SETTINGS.hideMixes
+    };
+  }
 
   // ----- storage モジュール -----
   const storage = {
@@ -52,6 +61,35 @@
           ? changes[STORAGE_KEY].newValue
           : [];
         cb(newList);
+      });
+    },
+
+    async loadSettings() {
+      try {
+        const data = await chrome.storage.local.get(SETTINGS_KEY);
+        return normalizeSettings(data[SETTINGS_KEY]);
+      } catch (e) {
+        console.error('[YNC] loadSettings failed:', e);
+        return { ...DEFAULT_SETTINGS };
+      }
+    },
+
+    async saveSettings(settings) {
+      try {
+        const normalized = normalizeSettings(settings);
+        await chrome.storage.local.set({ [SETTINGS_KEY]: normalized });
+        return normalized;
+      } catch (e) {
+        console.error('[YNC] saveSettings failed:', e);
+        return null;
+      }
+    },
+
+    onSettingsChanged(cb) {
+      chrome.storage.onChanged.addListener((changes, area) => {
+        if (area !== 'local') return;
+        if (!Object.prototype.hasOwnProperty.call(changes, SETTINGS_KEY)) return;
+        cb(normalizeSettings(changes[SETTINGS_KEY].newValue));
       });
     }
   };
