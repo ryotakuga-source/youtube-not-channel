@@ -82,3 +82,36 @@ test('extractHandleFromUrl: returns null for empty / non-string', () => {
   assert.equal(extractHandleFromUrl(null), null);
   assert.equal(extractHandleFromUrl(42), null);
 });
+
+const { isMixUrl } = require('../lib/handle.js');
+
+test('isMixUrl: returns true for RDMM mix URL', () => {
+  assert.equal(isMixUrl('https://www.youtube.com/watch?v=abc&list=RDMM123'), true);
+});
+
+test('isMixUrl: returns true for RD-prefixed mix URL', () => {
+  assert.equal(isMixUrl('/watch?v=abc&list=RD123'), true);
+});
+
+test('isMixUrl: returns true for RDQM personalized mix URL', () => {
+  assert.equal(isMixUrl('https://www.youtube.com/watch?v=abc&list=RDQM999'), true);
+});
+
+test('isMixUrl: returns false for regular playlist (PL prefix)', () => {
+  assert.equal(isMixUrl('https://www.youtube.com/watch?v=abc&list=PLxyz'), false);
+});
+
+test('isMixUrl: returns false when list param is missing', () => {
+  assert.equal(isMixUrl('https://www.youtube.com/watch?v=abc'), false);
+});
+
+test('isMixUrl: returns false for empty / non-string', () => {
+  assert.equal(isMixUrl(''), false);
+  assert.equal(isMixUrl(null), false);
+  assert.equal(isMixUrl(undefined), false);
+  assert.equal(isMixUrl(42), false);
+});
+
+test('isMixUrl: returns false for malformed URL', () => {
+  assert.equal(isMixUrl('http://[invalid'), false);
+});
