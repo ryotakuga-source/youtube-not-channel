@@ -3,12 +3,13 @@
 
   const STORAGE_KEY = 'blocklist';
   const SETTINGS_KEY = 'settings';
-  const DEFAULT_SETTINGS = Object.freeze({ hideMixes: true });
+  const DEFAULT_SETTINGS = Object.freeze({ hideMixes: true, hideShorts: true });
 
   function normalizeSettings(raw) {
     if (!raw || typeof raw !== 'object') return { ...DEFAULT_SETTINGS };
     return {
-      hideMixes: typeof raw.hideMixes === 'boolean' ? raw.hideMixes : DEFAULT_SETTINGS.hideMixes
+      hideMixes: typeof raw.hideMixes === 'boolean' ? raw.hideMixes : DEFAULT_SETTINGS.hideMixes,
+      hideShorts: typeof raw.hideShorts === 'boolean' ? raw.hideShorts : DEFAULT_SETTINGS.hideShorts
     };
   }
 
