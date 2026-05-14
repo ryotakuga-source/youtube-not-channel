@@ -12,6 +12,25 @@
     };
   }
 
+  // 拡張機能リロード後に古い content script が残ったままになると
+  // chrome.* API が無効化される (Extension context invalidated)。
+  // クリック時にこれを検知して、古いボタンを自爆させてユーザーに通知する。
+  function isExtensionContextAlive() {
+    try {
+      return !!(chrome.runtime && chrome.runtime.id);
+    } catch (_e) {
+      return false;
+    }
+  }
+
+  let deadContextNoticeShown = false;
+  function handleDeadContext(btn) {
+    if (btn) btn.style.display = 'none';
+    if (deadContextNoticeShown) return;
+    deadContextNoticeShown = true;
+    console.warn('[YNC] extension was reloaded; please reload this YouTube tab to re-enable buttons');
+  }
+
   // ----- storage モジュール -----
   const storage = {
     async loadBlocklist() {
@@ -170,6 +189,10 @@
       btn.addEventListener('click', (e) => {
         e.preventDefault();
         e.stopPropagation();
+        if (!isExtensionContextAlive()) {
+          handleDeadContext(btn);
+          return;
+        }
         console.log('[YNC debug] block btn clicked, captured channel:', channel);
         onClick(channel);
       });
@@ -188,6 +211,10 @@
       btn.addEventListener('click', (e) => {
         e.preventDefault();
         e.stopPropagation();
+        if (!isExtensionContextAlive()) {
+          handleDeadContext(btn);
+          return;
+        }
         onClick();
       });
       card.appendChild(btn);
