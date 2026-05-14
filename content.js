@@ -200,10 +200,15 @@
   // ----- bootstrap -----
   const bootstrap = {
     blockedHandles: new Set(),
+    settings: { ...DEFAULT_SETTINGS },
 
     async init() {
-      const list = await storage.loadBlocklist();
+      const [list, settings] = await Promise.all([
+        storage.loadBlocklist(),
+        storage.loadSettings()
+      ]);
       bootstrap.blockedHandles = new Set(list.map(c => c.handle));
+      bootstrap.settings = settings;
 
       // 既存カードを処理
       bootstrap.processRoot(document);
@@ -216,17 +221,27 @@
         bootstrap.blockedHandles = new Set(newList.map(c => c.handle));
         bootstrap.rescanAll();
       });
+      storage.onSettingsChanged((newSettings) => {
+        bootstrap.settings = newSettings;
+        bootstrap.rescanAll();
+      });
     },
 
     processRoot(root) {
       const cards = detector.findVideoCards(root);
       for (const card of cards) {
+        // ミックス判定を最優先 (ブロックリストとは独立した軸)
+        if (bootstrap.settings.hideMixes && detector.isMixCard(card)) {
+          hider.hideCard(card);
+          continue;
+        }
+
         const ch = detector.extractChannel(card);
         if (!ch) continue;
         if (bootstrap.blockedHandles.has(ch.handle)) {
           hider.hideCard(card);
         } else {
-          // 表示中で、かつまだボタンを差し込んでいないカードにボタンを差し込む
+          // data-ync-button が既に付いていれば injectBlockButton は何もしない (idempotent)
           hider.injectBlockButton(card, ch, bootstrap.onBlockClicked);
         }
       }
@@ -235,8 +250,23 @@
     rescanAll() {
       const cards = detector.findVideoCards(document);
       for (const card of cards) {
+        const isMix = detector.isMixCard(card);
+
+        if (bootstrap.settings.hideMixes && isMix) {
+          hider.hideCard(card);
+          continue;
+        }
+
         const ch = detector.extractChannel(card);
+
+        if (isMix) {
+          // ミックスだが hideMixes=false の場合は表示
+          hider.unhideCard(card);
+          continue;
+        }
+
         if (!ch) continue;
+
         if (bootstrap.blockedHandles.has(ch.handle)) {
           hider.hideCard(card);
         } else {
