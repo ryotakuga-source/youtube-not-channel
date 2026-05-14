@@ -169,6 +169,23 @@
         onClick(channel);
       });
       card.appendChild(btn);
+    },
+
+    injectNotInterestedButton(card, onClick) {
+      if (card.getAttribute('data-ync-ni-button') === '1') return;
+      card.setAttribute('data-ync-ni-button', '1');
+
+      const btn = document.createElement('button');
+      btn.className = 'ync-notinterested-btn';
+      btn.type = 'button';
+      btn.title = 'この動画を興味なしにする';
+      btn.textContent = '⊘';
+      btn.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        onClick();
+      });
+      card.appendChild(btn);
     }
   };
 
