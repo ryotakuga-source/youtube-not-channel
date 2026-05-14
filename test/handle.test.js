@@ -46,3 +46,39 @@ test('normalizeHandle: returns null when handle contains tab or newline', () => 
   assert.equal(normalizeHandle('@ho\tge'), null);
   assert.equal(normalizeHandle('@ho\nge'), null);
 });
+
+const { extractHandleFromUrl } = require('../lib/handle.js');
+
+test('extractHandleFromUrl: parses youtube.com handle URL', () => {
+  assert.equal(extractHandleFromUrl('https://www.youtube.com/@hoge'), '@hoge');
+});
+
+test('extractHandleFromUrl: lowercases the handle from URL', () => {
+  assert.equal(extractHandleFromUrl('http://youtube.com/@HoGe'), '@hoge');
+});
+
+test('extractHandleFromUrl: accepts URL with trailing path', () => {
+  assert.equal(extractHandleFromUrl('www.youtube.com/@hoge/videos'), '@hoge');
+});
+
+test('extractHandleFromUrl: accepts path-only form starting with /@', () => {
+  assert.equal(extractHandleFromUrl('/@hoge'), '@hoge');
+});
+
+test('extractHandleFromUrl: accepts bare handle and delegates to normalizeHandle', () => {
+  assert.equal(extractHandleFromUrl('@hoge'), '@hoge');
+});
+
+test('extractHandleFromUrl: returns null for channel-ID style URL', () => {
+  assert.equal(extractHandleFromUrl('https://www.youtube.com/channel/UCabcdefghijklmnopqrstuv'), null);
+});
+
+test('extractHandleFromUrl: returns null for non-youtube host with @handle', () => {
+  assert.equal(extractHandleFromUrl('https://example.com/@hoge'), null);
+});
+
+test('extractHandleFromUrl: returns null for empty / non-string', () => {
+  assert.equal(extractHandleFromUrl(''), null);
+  assert.equal(extractHandleFromUrl(null), null);
+  assert.equal(extractHandleFromUrl(42), null);
+});
