@@ -348,9 +348,15 @@
     processRoot(root) {
       const cards = detector.findVideoCards(root);
       for (const card of cards) {
+        const isMix = detector.isMixCard(card);
+
         // ミックス判定を最優先 (ブロックリストとは独立した軸)
-        if (bootstrap.settings.hideMixes && detector.isMixCard(card)) {
+        if (bootstrap.settings.hideMixes && isMix) {
           hider.hideCard(card);
+          continue;
+        }
+        // hideMixes=false でもミックスカードには各種ボタンを差し込まない
+        if (isMix) {
           continue;
         }
 
