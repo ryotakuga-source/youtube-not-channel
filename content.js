@@ -418,6 +418,16 @@
     },
 
     processRoot(root) {
+      // Shorts 棚: トグルに応じて hide/unhide
+      const shortsSections = detector.findShortsSections(root);
+      for (const section of shortsSections) {
+        if (bootstrap.settings.hideShorts) {
+          hider.hideCard(section);
+        } else {
+          hider.unhideCard(section);
+        }
+      }
+
       const cards = detector.findVideoCards(root);
       for (const card of cards) {
         const isMix = detector.isMixCard(card);
@@ -445,6 +455,16 @@
     },
 
     rescanAll() {
+      // Shorts 棚: トグルに応じて hide/unhide
+      const shortsSections = detector.findShortsSections(document);
+      for (const section of shortsSections) {
+        if (bootstrap.settings.hideShorts) {
+          hider.hideCard(section);
+        } else {
+          hider.unhideCard(section);
+        }
+      }
+
       const cards = detector.findVideoCards(document);
       for (const card of cards) {
         const isMix = detector.isMixCard(card);
