@@ -212,7 +212,4 @@
 
   console.log('[YNC] content.js loaded');
 
-  // 動作確認用にウィンドウから storage / detector / hider を触れるようにする (Task 11 で消す)
-  window.__YNC_DEBUG__ = { storage, detector, hider };
-
 })();
