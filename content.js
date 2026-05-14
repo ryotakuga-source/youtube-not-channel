@@ -265,6 +265,26 @@
         const menuButton = notInterested.findMenuButton(card);
         if (!menuButton) {
           console.warn('[YNC] menu button not found on card');
+          // ---- 一時デバッグ (Task 43 で原因確定後に削除予定) ----
+          const buttons = card.querySelectorAll('button, yt-icon-button, [role="button"]');
+          const buttonInfo = Array.from(buttons).map(el => ({
+            tag: el.tagName,
+            id: el.id,
+            cls: el.className,
+            aria: el.getAttribute('aria-label')
+          }));
+          console.log('[YNC debug] card tag:', card.tagName);
+          console.log('[YNC debug] button-like elements in card:', buttonInfo);
+          const ytmenu = card.querySelector('ytd-menu-renderer');
+          console.log('[YNC debug] ytd-menu-renderer present:', !!ytmenu);
+          if (ytmenu) {
+            console.log('[YNC debug] ytd-menu-renderer outerHTML (first 600 chars):',
+              ytmenu.outerHTML.slice(0, 600));
+          }
+          // 階層的なヒント: card 直下の主要子要素
+          const topChildren = Array.from(card.children).map(c => c.tagName);
+          console.log('[YNC debug] direct children of card:', topChildren);
+          // ---- /一時デバッグ ----
           return;
         }
         menuButton.click();
