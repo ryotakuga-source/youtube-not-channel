@@ -527,8 +527,67 @@
     }
   };
 
+  // ----- デバッグ補助 (サイドバーが拾えていない問題の調査用) -----
+  let sidebarDebugLogged = false;
+  function dumpSidebar() {
+    const sidebar = document.querySelector('ytd-watch-next-secondary-results-renderer')
+      || document.querySelector('#secondary')
+      || document.body;
+
+    // YouTube が使っている "ぽい" カード系タグを全列挙して個数を出す
+    const tagCounts = {};
+    const all = sidebar.querySelectorAll('*');
+    for (const el of all) {
+      const tag = el.tagName.toLowerCase();
+      if (tag.includes('-') &&
+          (tag.includes('lockup') || tag.includes('renderer') || tag.includes('video-model'))) {
+        tagCounts[tag] = (tagCounts[tag] || 0) + 1;
+      }
+    }
+    console.log('[YNC debug] tags in sidebar-ish region:', tagCounts);
+
+    // 既存セレクタで拾えているカード
+    const cards = sidebar.querySelectorAll(VIDEO_CARD_SELECTORS);
+    console.log('[YNC debug] cards matched by VIDEO_CARD_SELECTORS:', cards.length);
+    console.log('[YNC debug] blockedHandles:', Array.from(bootstrap.blockedHandles));
+
+    const sample = Array.from(cards).slice(0, 5);
+    for (let i = 0; i < sample.length; i++) {
+      const card = sample[i];
+      const channelHrefs = Array.from(card.querySelectorAll('a[href]'))
+        .map(a => a.getAttribute('href'))
+        .filter(h => h && (h.startsWith('/@') || h.includes('/channel/') || h.startsWith('/user/') || h.startsWith('/c/')));
+      const ch = detector.extractChannel(card);
+      console.log('[YNC debug] card', i, {
+        tag: card.tagName.toLowerCase(),
+        channelHrefs,
+        extractedHandle: ch ? ch.handle : null,
+        displayName: ch ? ch.displayName : null,
+        isInBlocklist: ch ? bootstrap.blockedHandles.has(ch.handle) : null,
+        hiddenAttr: card.getAttribute('data-ync-hidden'),
+        buttonAttr: card.getAttribute('data-ync-button'),
+        inlineDisplay: card.style.display
+      });
+    }
+  }
+
+  // /watch を最初に踏んだとき、DOM が落ち着いてから 1 回 dump する
+  function maybeAutoDump() {
+    if (sidebarDebugLogged) return;
+    if (location.pathname !== '/watch') return;
+    sidebarDebugLogged = true;
+    setTimeout(dumpSidebar, 2500);
+  }
+  window.addEventListener('yt-navigate-finish', maybeAutoDump);
+
+  // 手動で再実行できるグローバル
+  window.__yncDebug = dumpSidebar;
+
   bootstrap.init();
 
-  console.log('[YNC] content.js loaded');
+  // 初回 (yt-navigate-finish 待たないケース) も拾う
+  maybeAutoDump();
+
+  console.log('[YNC] content.js loaded - debug: window.__yncDebug()');
 
 })();
