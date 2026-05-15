@@ -553,24 +553,29 @@
     console.log('[YNC debug] blockedHandles (count=' + handlesArr.length + '): '
       + JSON.stringify(handlesArr.slice(0, 10)) + (handlesArr.length > 10 ? ' ...' : ''));
 
-    const sample = Array.from(cards).slice(0, 5);
-    for (let i = 0; i < sample.length; i++) {
-      const card = sample[i];
-      const channelHrefs = Array.from(card.querySelectorAll('a[href]'))
-        .map(a => a.getAttribute('href'))
-        .filter(h => h && (h.startsWith('/@') || h.includes('/channel/') || h.startsWith('/user/') || h.startsWith('/c/')));
-      const ch = detector.extractChannel(card);
-      const info = {
-        tag: card.tagName.toLowerCase(),
-        channelHrefs: channelHrefs,
-        extractedHandle: ch ? ch.handle : null,
-        displayName: ch ? ch.displayName : null,
-        isInBlocklist: ch ? bootstrap.blockedHandles.has(ch.handle) : null,
-        hiddenAttr: card.getAttribute('data-ync-hidden'),
-        buttonAttr: card.getAttribute('data-ync-button'),
-        inlineDisplay: card.style.display
-      };
-      console.log('[YNC debug] card ' + i + ': ' + JSON.stringify(info));
+    // 1 枚目を詳細ダンプ: チャンネル情報がどこにあるか調査
+    if (cards.length > 0) {
+      const c0 = cards[0];
+      const allHrefs = Array.from(c0.querySelectorAll('a[href]'))
+        .map(a => a.getAttribute('href'));
+      console.log('[YNC debug] card0 ALL hrefs: ' + JSON.stringify(allHrefs));
+
+      const meta = c0.querySelector('yt-lockup-metadata-view-model');
+      const metaTexts = meta
+        ? Array.from(meta.querySelectorAll('*'))
+            .map(el => ({
+              tag: el.tagName.toLowerCase(),
+              cls: (el.getAttribute('class') || '').slice(0, 60),
+              text: (el.textContent || '').trim().slice(0, 80)
+            }))
+            .filter(x => x.text && x.text.length > 0 && x.text.length < 120)
+        : [];
+      console.log('[YNC debug] card0 meta elements (first 20): '
+        + JSON.stringify(metaTexts.slice(0, 20)));
+
+      // Polymer/Lit 系で __data など内部にチャンネル情報を持っていないか
+      const internalKeys = Object.keys(c0).filter(k => k.startsWith('__') || k === 'data' || k === 'model');
+      console.log('[YNC debug] card0 internal-ish keys: ' + JSON.stringify(internalKeys));
     }
   }
 
