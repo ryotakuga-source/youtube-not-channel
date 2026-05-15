@@ -417,6 +417,16 @@
       storage.onBlocklistChanged((newList) => {
         bootstrap.blockedHandles = new Set(newList.map(c => c.handle));
         bootstrap.rescanAll();
+        // セーフティネット: 動画ページの右サイドバー等では、× を押した直後の
+        // 即時 rescan 時点で extractChannel が一時的に null を返すカードがある
+        // (チャンネル情報が遅れて DOM に挿入される)。500ms / 2s 後に再スキャン
+        // して取りこぼしを救済する。
+        setTimeout(() => {
+          if (isExtensionContextAlive()) bootstrap.rescanAll();
+        }, 500);
+        setTimeout(() => {
+          if (isExtensionContextAlive()) bootstrap.rescanAll();
+        }, 2000);
       });
       storage.onSettingsChanged((newSettings) => {
         bootstrap.settings = newSettings;
