@@ -69,8 +69,41 @@ test('extractHandleFromUrl: accepts bare handle and delegates to normalizeHandle
   assert.equal(extractHandleFromUrl('@hoge'), '@hoge');
 });
 
-test('extractHandleFromUrl: returns null for channel-ID style URL', () => {
-  assert.equal(extractHandleFromUrl('https://www.youtube.com/channel/UCabcdefghijklmnopqrstuv'), null);
+test('extractHandleFromUrl: returns channel: pseudo-handle for /channel/UC... URL', () => {
+  assert.equal(
+    extractHandleFromUrl('https://www.youtube.com/channel/UCabcdefghijklmnopqrstuv'),
+    'channel:UCabcdefghijklmnopqrstuv'
+  );
+});
+
+test('extractHandleFromUrl: accepts path-only /channel/UC form', () => {
+  assert.equal(
+    extractHandleFromUrl('/channel/UC1234567890ABCDEFGHIJKL'),
+    'channel:UC1234567890ABCDEFGHIJKL'
+  );
+});
+
+test('extractHandleFromUrl: returns channel: even when /channel/UC URL has trailing path', () => {
+  assert.equal(
+    extractHandleFromUrl('https://www.youtube.com/channel/UCxyz123_-/videos'),
+    'channel:UCxyz123_-'
+  );
+});
+
+test('extractHandleFromUrl: preserves UC casing (channel IDs are case-sensitive)', () => {
+  assert.equal(
+    extractHandleFromUrl('/channel/UCMixedCaseId'),
+    'channel:UCMixedCaseId'
+  );
+});
+
+test('extractHandleFromUrl: returns null for /channel/ not followed by UC', () => {
+  // 防御: /channel/XX で UC 始まりでないものは無視 (将来 YouTube が別接頭辞を使う可能性も)
+  assert.equal(extractHandleFromUrl('/channel/XYZ123'), null);
+});
+
+test('extractHandleFromUrl: returns null for non-youtube host with /channel/UC', () => {
+  assert.equal(extractHandleFromUrl('https://example.com/channel/UCabc'), null);
 });
 
 test('extractHandleFromUrl: returns null for non-youtube host with @handle', () => {

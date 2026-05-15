@@ -139,6 +139,12 @@
         anchor = card.querySelector('ytd-channel-name a[href]');
       }
 
+      // 3. それも無ければ /channel/UC... 形式のリンクを拾う
+      //    (新 UI の /watch サイドバー等で @ ハンドルが露出しないカード対策)
+      if (!anchor) {
+        anchor = card.querySelector('a[href*="/channel/UC"]');
+      }
+
       if (!anchor) return null;
 
       const href = anchor.getAttribute('href') || '';
