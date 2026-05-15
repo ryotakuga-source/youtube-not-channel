@@ -544,12 +544,14 @@
         tagCounts[tag] = (tagCounts[tag] || 0) + 1;
       }
     }
-    console.log('[YNC debug] tags in sidebar-ish region:', tagCounts);
+    console.log('[YNC debug] tags in sidebar-ish region: ' + JSON.stringify(tagCounts));
 
     // 既存セレクタで拾えているカード
     const cards = sidebar.querySelectorAll(VIDEO_CARD_SELECTORS);
-    console.log('[YNC debug] cards matched by VIDEO_CARD_SELECTORS:', cards.length);
-    console.log('[YNC debug] blockedHandles:', Array.from(bootstrap.blockedHandles));
+    console.log('[YNC debug] cards matched by VIDEO_CARD_SELECTORS: ' + cards.length);
+    const handlesArr = Array.from(bootstrap.blockedHandles);
+    console.log('[YNC debug] blockedHandles (count=' + handlesArr.length + '): '
+      + JSON.stringify(handlesArr.slice(0, 10)) + (handlesArr.length > 10 ? ' ...' : ''));
 
     const sample = Array.from(cards).slice(0, 5);
     for (let i = 0; i < sample.length; i++) {
@@ -558,16 +560,17 @@
         .map(a => a.getAttribute('href'))
         .filter(h => h && (h.startsWith('/@') || h.includes('/channel/') || h.startsWith('/user/') || h.startsWith('/c/')));
       const ch = detector.extractChannel(card);
-      console.log('[YNC debug] card', i, {
+      const info = {
         tag: card.tagName.toLowerCase(),
-        channelHrefs,
+        channelHrefs: channelHrefs,
         extractedHandle: ch ? ch.handle : null,
         displayName: ch ? ch.displayName : null,
         isInBlocklist: ch ? bootstrap.blockedHandles.has(ch.handle) : null,
         hiddenAttr: card.getAttribute('data-ync-hidden'),
         buttonAttr: card.getAttribute('data-ync-button'),
         inlineDisplay: card.style.display
-      });
+      };
+      console.log('[YNC debug] card ' + i + ': ' + JSON.stringify(info));
     }
   }
 
