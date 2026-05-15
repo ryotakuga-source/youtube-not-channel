@@ -174,6 +174,19 @@
         }
       }
       return matches;
+    },
+
+    // /watch サイドバーの yt-lockup-view-model はチャンネルへのリンクを一切持たず、
+    // チャンネル名はテキストとしてのみ存在する。チャンネル名 (= 表示名) を取り出して
+    // blocklist の displayName と照合できるようにする。
+    extractDisplayName(card) {
+      // yt-content-metadata-view-model の 1 行目はチャンネル名 (2 行目以降は再生数等)
+      const row = card.querySelector(
+        'yt-content-metadata-view-model .ytContentMetadataViewModelMetadataRow'
+      );
+      if (!row) return null;
+      const text = (row.textContent || '').trim();
+      return text || null;
     }
   };
 
@@ -401,8 +414,18 @@
   };
 
   // ----- bootstrap -----
+  function buildBlockedDisplayNames(list) {
+    const s = new Set();
+    for (const c of list) {
+      const name = (c && typeof c.displayName === 'string') ? c.displayName.trim() : '';
+      if (name) s.add(name);
+    }
+    return s;
+  }
+
   const bootstrap = {
     blockedHandles: new Set(),
+    blockedDisplayNames: new Set(),
     settings: { ...DEFAULT_SETTINGS },
 
     async init() {
@@ -411,6 +434,7 @@
         storage.loadSettings()
       ]);
       bootstrap.blockedHandles = new Set(list.map(c => c.handle));
+      bootstrap.blockedDisplayNames = buildBlockedDisplayNames(list);
       bootstrap.settings = settings;
 
       // 既存カードを処理
@@ -422,6 +446,7 @@
       // storage 変化を購読
       storage.onBlocklistChanged((newList) => {
         bootstrap.blockedHandles = new Set(newList.map(c => c.handle));
+        bootstrap.blockedDisplayNames = buildBlockedDisplayNames(newList);
         bootstrap.rescanAll();
         // セーフティネット: 動画ページの右サイドバー等では、× を押した直後の
         // 即時 rescan 時点で extractChannel が一時的に null を返すカードがある
@@ -466,7 +491,15 @@
         }
 
         const ch = detector.extractChannel(card);
-        if (!ch) continue;
+        if (!ch) {
+          // <a> が無いカード (/watch サイドバーの yt-lockup-view-model 等) は
+          // テキスト表示名で blocklist の displayName とマッチさせる。
+          const textName = detector.extractDisplayName(card);
+          if (textName && bootstrap.blockedDisplayNames.has(textName)) {
+            hider.hideCard(card);
+          }
+          continue;
+        }
         if (bootstrap.blockedHandles.has(ch.handle)) {
           hider.hideCard(card);
         } else {
@@ -505,7 +538,16 @@
           continue;
         }
 
-        if (!ch) continue;
+        if (!ch) {
+          // テキスト名フォールバック (サイドバー等)
+          const textName = detector.extractDisplayName(card);
+          if (textName && bootstrap.blockedDisplayNames.has(textName)) {
+            hider.hideCard(card);
+          } else {
+            hider.unhideCard(card);
+          }
+          continue;
+        }
 
         if (bootstrap.blockedHandles.has(ch.handle)) {
           hider.hideCard(card);
