@@ -98,15 +98,20 @@
       return null;
     },
 
+    // リスナーを追跡して一括解除できるようにする
+    _listeners: [],
+
     onBlocklistChanged(cb) {
-      chrome.storage.onChanged.addListener((changes, area) => {
+      const handler = (changes, area) => {
         if (area !== 'local') return;
         if (!Object.prototype.hasOwnProperty.call(changes, STORAGE_KEY)) return;
         const newList = Array.isArray(changes[STORAGE_KEY].newValue)
           ? changes[STORAGE_KEY].newValue
           : [];
         cb(newList);
-      });
+      };
+      chrome.storage.onChanged.addListener(handler);
+      storage._listeners.push(handler);
     },
 
     async loadSettings() {
@@ -131,11 +136,22 @@
     },
 
     onSettingsChanged(cb) {
-      chrome.storage.onChanged.addListener((changes, area) => {
+      const handler = (changes, area) => {
         if (area !== 'local') return;
         if (!Object.prototype.hasOwnProperty.call(changes, SETTINGS_KEY)) return;
         cb(normalizeSettings(changes[SETTINGS_KEY].newValue));
-      });
+      };
+      chrome.storage.onChanged.addListener(handler);
+      storage._listeners.push(handler);
+    },
+
+    removeAllListeners() {
+      for (const handler of storage._listeners) {
+        try {
+          chrome.storage.onChanged.removeListener(handler);
+        } catch (_e) { /* context が無効なら無視 */ }
+      }
+      storage._listeners.length = 0;
     }
   };
 
@@ -621,5 +637,19 @@
   };
 
   bootstrap.init();
+
+  // extension context 無効時に observer と storage listener を安全に停止する。
+  // chrome.runtime.connect が即座に切断される性質を利用して検知する。
+  try {
+    const port = chrome.runtime.connect({ name: 'ync-lifecycle' });
+    port.onDisconnect.addListener(() => {
+      observer.stop();
+      storage.removeAllListeners();
+    });
+  } catch (_e) {
+    // 接続時点で既に無効なら即クリーンアップ
+    observer.stop();
+    storage.removeAllListeners();
+  }
 
 })();
