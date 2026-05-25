@@ -54,6 +54,8 @@
     });
   }
 
+  const DISPLAY_NAME_MAX_LENGTH = 100;
+
   function parseImportPayload(text) {
     // 戻り値: { ok: true, entries: [...] } | { ok: false, message: '...' }
     let parsed;
@@ -72,11 +74,20 @@
     for (const raw of parsed.blocklist) {
       if (!raw || typeof raw !== 'object') continue;
       if (typeof raw.handle !== 'string' || raw.handle.length === 0) continue;
+
+      // handle を extractHandleFromUrl で正規化 (不正なら skip)
+      const normalized = extractHandleFromUrl(raw.handle);
+      if (!normalized) continue;
+
+      // displayName: 文字列かつ空でなければ採用、長さ上限を適用
+      let displayName = normalized;
+      if (typeof raw.displayName === 'string' && raw.displayName.trim().length > 0) {
+        displayName = raw.displayName.trim().slice(0, DISPLAY_NAME_MAX_LENGTH);
+      }
+
       entries.push({
-        handle: raw.handle,
-        displayName: typeof raw.displayName === 'string' && raw.displayName.length > 0
-          ? raw.displayName
-          : raw.handle,
+        handle: normalized,
+        displayName,
         addedAt: typeof raw.addedAt === 'number' && Number.isFinite(raw.addedAt)
           ? raw.addedAt
           : Date.now()
