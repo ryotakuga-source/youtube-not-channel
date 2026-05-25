@@ -4,7 +4,6 @@
   "version": "0.1.0",
   "description": "登録中だがおすすめに出したくない YouTube チャンネルを非表示にする",
   "permissions": ["storage"],
-  "host_permissions": ["*://www.youtube.com/*"],
   "action": {
     "default_popup": "popup.html",
     "default_icon": {
@@ -15,7 +14,7 @@
   },
   "content_scripts": [
     {
-      "matches": ["*://www.youtube.com/*"],
+      "matches": ["https://www.youtube.com/*"],
       "js": ["lib/handle.js", "content.js"],
       "css": ["content.css"],
       "run_at": "document_idle"
