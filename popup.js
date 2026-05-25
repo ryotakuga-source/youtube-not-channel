@@ -135,10 +135,15 @@
       btn.type = 'button';
       btn.textContent = '削除';
       btn.addEventListener('click', async () => {
-        const current = await loadBlocklist();
-        const next = current.filter(c => c.handle !== ch.handle);
-        await saveBlocklist(next);
-        render(next);
+        try {
+          const current = await loadBlocklist();
+          const next = current.filter(c => c.handle !== ch.handle);
+          await saveBlocklist(next);
+          render(next);
+        } catch (e) {
+          console.error('[YNC] delete failed:', e);
+          setError('削除に失敗しました。');
+        }
       });
       li.appendChild(btn);
 
@@ -158,30 +163,45 @@
       setError('「@xxx」または「https://www.youtube.com/@xxx」の形式で入力してください');
       return;
     }
-    const current = await loadBlocklist();
-    if (current.some(c => c.handle === handle)) {
-      setError(`${handle} はすでに登録されています`);
-      return;
+    try {
+      const current = await loadBlocklist();
+      if (current.some(c => c.handle === handle)) {
+        setError(`${handle} はすでに登録されています`);
+        return;
+      }
+      const next = current.concat([{
+        handle,
+        displayName: handle,
+        addedAt: Date.now()
+      }]);
+      await saveBlocklist(next);
+      inputEl.value = '';
+      render(next);
+    } catch (e) {
+      console.error('[YNC] add failed:', e);
+      setError('追加に失敗しました。');
     }
-    const next = current.concat([{
-      handle,
-      displayName: handle,
-      addedAt: Date.now()
-    }]);
-    await saveBlocklist(next);
-    inputEl.value = '';
-    render(next);
   }
 
   addBtn.addEventListener('click', onAdd);
   hideMixesEl.addEventListener('change', async () => {
-    const current = await loadSettings();
-    await saveSettings({ ...current, hideMixes: hideMixesEl.checked });
+    try {
+      const current = await loadSettings();
+      await saveSettings({ ...current, hideMixes: hideMixesEl.checked });
+    } catch (e) {
+      console.error('[YNC] save hideMixes failed:', e);
+      setError('設定の保存に失敗しました。');
+    }
   });
 
   hideShortsEl.addEventListener('change', async () => {
-    const current = await loadSettings();
-    await saveSettings({ ...current, hideShorts: hideShortsEl.checked });
+    try {
+      const current = await loadSettings();
+      await saveSettings({ ...current, hideShorts: hideShortsEl.checked });
+    } catch (e) {
+      console.error('[YNC] save hideShorts failed:', e);
+      setError('設定の保存に失敗しました。');
+    }
   });
 
   exportBtn.addEventListener('click', async () => {
