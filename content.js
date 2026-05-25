@@ -390,15 +390,40 @@
 
   // ----- observer モジュール -----
   let mutationObserver = null;
+  let rafPending = false;
 
   const observer = {
     start(processRoot) {
       if (mutationObserver) return;
       mutationObserver = new MutationObserver((mutations) => {
-        // 追加されたノード集合のうち、まだ未処理のカードを処理
-        // 効率より「漏れなく」を優先し、ドキュメント全体を再スキャンする
-        // (頻度はそれほど高くないので問題にならない)
-        processRoot(document);
+        // ボタン追加自体が mutation を発火する無限ループを防ぐため、
+        // addedNodes に VIDEO_CARD_SELECTORS にマッチする要素が含まれるか
+        // を先にチェックし、関係ない mutation は無視する。
+        let hasRelevantNode = false;
+        outer:
+        for (const m of mutations) {
+          for (const node of m.addedNodes) {
+            if (node.nodeType !== Node.ELEMENT_NODE) continue;
+            // 追加されたノード自体がカードか、子孫にカードを含むか
+            if (node.matches && node.matches(VIDEO_CARD_SELECTORS)) {
+              hasRelevantNode = true;
+              break outer;
+            }
+            if (node.querySelector && node.querySelector(VIDEO_CARD_SELECTORS)) {
+              hasRelevantNode = true;
+              break outer;
+            }
+          }
+        }
+        if (!hasRelevantNode) return;
+
+        // requestAnimationFrame で debounce: 同一フレーム内の連続 mutation を 1 回に集約
+        if (rafPending) return;
+        rafPending = true;
+        requestAnimationFrame(() => {
+          rafPending = false;
+          processRoot(document);
+        });
       });
       mutationObserver.observe(document.body, {
         childList: true,
@@ -410,6 +435,7 @@
       if (!mutationObserver) return;
       mutationObserver.disconnect();
       mutationObserver = null;
+      rafPending = false;
     }
   };
 
