@@ -45,32 +45,57 @@
       }
     },
 
-    async addToBlocklist(channel) {
+    // read-modify-write を最大 retries 回リトライする。
+    // 複数タブで同時にブロックした場合、chrome.storage.onChanged で検知した
+    // 直後の再 load で最新値を取り直すことで競合を緩和する。
+    async addToBlocklist(channel, retries = 2) {
       // channel = { handle, displayName, addedAt }
-      try {
-        const list = await storage.loadBlocklist();
-        if (list.some(c => c.handle === channel.handle)) {
-          return list; // すでに存在
+      for (let attempt = 0; attempt <= retries; attempt++) {
+        try {
+          const list = await storage.loadBlocklist();
+          if (list.some(c => c.handle === channel.handle)) {
+            return list; // すでに存在
+          }
+          const next = list.concat([channel]);
+          await chrome.storage.local.set({ [STORAGE_KEY]: next });
+          // 書き込み後に再 load して、自分の追加が反映されているか確認
+          const verify = await storage.loadBlocklist();
+          if (verify.some(c => c.handle === channel.handle)) {
+            return verify;
+          }
+          // 別タブが同時に書き込んで上書きされた可能性 → リトライ
+        } catch (e) {
+          if (attempt >= retries) {
+            console.error('[YNC] addToBlocklist failed:', e);
+            return null;
+          }
         }
-        const next = list.concat([channel]);
-        await chrome.storage.local.set({ [STORAGE_KEY]: next });
-        return next;
-      } catch (e) {
-        console.error('[YNC] addToBlocklist failed:', e);
-        return null;
       }
+      console.warn('[YNC] addToBlocklist: retries exhausted for', channel.handle);
+      return null;
     },
 
-    async removeFromBlocklist(handle) {
-      try {
-        const list = await storage.loadBlocklist();
-        const next = list.filter(c => c.handle !== handle);
-        await chrome.storage.local.set({ [STORAGE_KEY]: next });
-        return next;
-      } catch (e) {
-        console.error('[YNC] removeFromBlocklist failed:', e);
-        return null;
+    async removeFromBlocklist(handle, retries = 2) {
+      for (let attempt = 0; attempt <= retries; attempt++) {
+        try {
+          const list = await storage.loadBlocklist();
+          const next = list.filter(c => c.handle !== handle);
+          await chrome.storage.local.set({ [STORAGE_KEY]: next });
+          // 書き込み後に確認
+          const verify = await storage.loadBlocklist();
+          if (!verify.some(c => c.handle === handle)) {
+            return verify;
+          }
+          // 別タブが同時に書き戻した可能性 → リトライ
+        } catch (e) {
+          if (attempt >= retries) {
+            console.error('[YNC] removeFromBlocklist failed:', e);
+            return null;
+          }
+        }
       }
+      console.warn('[YNC] removeFromBlocklist: retries exhausted for', handle);
+      return null;
     },
 
     onBlocklistChanged(cb) {
