@@ -1,0 +1,21 @@
+{
+  "name": "youtube_not_channel",
+  "version": "1.0.0",
+  "description": "YouTube のホーム / 動画ページサイドバーで、指定したチャンネルの動画を非表示にする Chrome 拡張機能 (Manifest V3)。 データはそのブラウザのローカル (`chrome.storage.local`) にのみ保存され、外部送信や同期は一切行わない。",
+  "main": "content.js",
+  "directories": {
+    "doc": "docs",
+    "lib": "lib",
+    "test": "test"
+  },
+  "scripts": {
+    "test": "node --test test/handle.test.js test/import-validation.test.js test/detector.test.js"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "devDependencies": {
+    "jsdom": "^29.1.1"
+  }
+}

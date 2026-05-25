@@ -157,79 +157,9 @@
 
   // 後続タスクで hider / observer / bootstrap を追加していく
 
-  // ----- detector モジュール -----
-  // YouTube の新 UI では従来の ytd-* タグから yt-lockup-view-model への移行が
-  // 進んでいる (2026-05 時点で /feed/history 等で混在)。両方拾う。
-  const VIDEO_CARD_SELECTORS = [
-    'ytd-rich-item-renderer',
-    'ytd-compact-video-renderer',
-    'yt-lockup-view-model'
-  ].join(',');
-
-  const detector = {
-    findVideoCards(root) {
-      return Array.from(root.querySelectorAll(VIDEO_CARD_SELECTORS));
-    },
-
-    extractChannel(card) {
-      // 1. /@xxx 形式の <a> を優先 (ハンドル抽出が確実)
-      let anchor = card.querySelector('a[href^="/@"]');
-
-      // 2. それが無ければ ytd-channel-name の <a> にフォールバック
-      if (!anchor) {
-        anchor = card.querySelector('ytd-channel-name a[href]');
-      }
-
-      // 3. それも無ければ /channel/UC... 形式のリンクを拾う
-      //    (新 UI の /watch サイドバー等で @ ハンドルが露出しないカード対策)
-      if (!anchor) {
-        anchor = card.querySelector('a[href*="/channel/UC"]');
-      }
-
-      if (!anchor) return null;
-
-      const href = anchor.getAttribute('href') || '';
-      const handle = globalThis.YNC.handle.extractHandleFromUrl(href);
-      if (!handle) return null;
-
-      const displayName = (anchor.textContent || '').trim() || handle;
-      return { handle, displayName };
-    },
-
-    isMixCard(card) {
-      const anchors = card.querySelectorAll('a[href]');
-      for (const a of anchors) {
-        if (globalThis.YNC.handle.isMixUrl(a.getAttribute('href'))) {
-          return true;
-        }
-      }
-      return false;
-    },
-
-    findShortsSections(root) {
-      const sections = root.querySelectorAll('ytd-rich-section-renderer');
-      const matches = [];
-      for (const section of sections) {
-        if (section.querySelector('a[href^="/shorts/"]')) {
-          matches.push(section);
-        }
-      }
-      return matches;
-    },
-
-    // /watch サイドバーの yt-lockup-view-model はチャンネルへのリンクを一切持たず、
-    // チャンネル名はテキストとしてのみ存在する。チャンネル名 (= 表示名) を取り出して
-    // blocklist の displayName と照合できるようにする。
-    extractDisplayName(card) {
-      // yt-content-metadata-view-model の 1 行目はチャンネル名 (2 行目以降は再生数等)
-      const row = card.querySelector(
-        'yt-content-metadata-view-model .ytContentMetadataViewModelMetadataRow'
-      );
-      if (!row) return null;
-      const text = (row.textContent || '').trim();
-      return text || null;
-    }
-  };
+  // ----- detector モジュール (lib/detector.js から取得) -----
+  const detector = globalThis.YNC.detector;
+  const VIDEO_CARD_SELECTORS = detector.VIDEO_CARD_SELECTORS;
 
   // ----- hider モジュール -----
   const HIDDEN_ATTR = 'data-ync-hidden';
@@ -296,8 +226,8 @@
   };
 
   // ----- notInterested モジュール -----
-  // YouTube は新旧の DOM が混在しうるので、各探索は複数候補を順に試す
-  const MENU_BUTTON_LABELS = ['その他の操作', 'More actions', 'アクション メニュー', 'Action menu'];
+  // 純粋ロジック (findMenuButton / findNotInterestedItem) は lib/not-interested.js に切り出し済み
+  const notInterestedLib = globalThis.YNC.notInterested;
 
   const MENU_POPUP_SELECTORS = [
     // 新 UI: tp-yt-iron-dropdown 内の yt-sheet-view-model (2026-05 時点のホーム)
@@ -309,38 +239,11 @@
     'ytd-popup-container tp-yt-iron-dropdown'
   ];
 
-  const MENU_ITEM_SELECTORS = [
-    'ytd-menu-service-item-renderer',
-    'yt-list-item-view-model',
-    'tp-yt-paper-item',
-    '[role="menuitem"]'
-  ];
-
-  const NOT_INTERESTED_LABELS = ['興味なし', 'Not interested'];
-
   const NI_BUSY_ATTR = 'data-ync-ni-busy';
 
   const notInterested = {
-    findMenuButton(card) {
-      // 1. 新旧の aria-label 完全一致
-      for (const label of MENU_BUTTON_LABELS) {
-        const btn = card.querySelector('button[aria-label="' + label + '"]');
-        if (btn) return btn;
-      }
-      // 2. 旧 UI: ytd-menu-renderer (後方互換)
-      const legacy = card.querySelector('ytd-menu-renderer yt-icon-button#button')
-        || card.querySelector('ytd-menu-renderer button');
-      if (legacy) return legacy;
-      // 3. 部分一致フォールバック (誤検出リスクを minimize するため最後)
-      const buttons = card.querySelectorAll('button[aria-label]');
-      for (const btn of buttons) {
-        const aria = btn.getAttribute('aria-label') || '';
-        if (aria.includes('その他の操作') || /more\s*actions?/i.test(aria)) {
-          return btn;
-        }
-      }
-      return null;
-    },
+    findMenuButton: notInterestedLib.findMenuButton,
+    findNotInterestedItem: notInterestedLib.findNotInterestedItem,
 
     waitForMenu(timeoutMs) {
       // position:fixed の要素は offsetParent が null になるため、
@@ -369,30 +272,6 @@
         };
         tick();
       });
-    },
-
-    findNotInterestedItem(menuRoot) {
-      // 候補セレクタを順に試して、最初にヒットした集合で判定する
-      let items = [];
-      for (const sel of MENU_ITEM_SELECTORS) {
-        const found = menuRoot.querySelectorAll(sel);
-        if (found.length > 0) {
-          items = Array.from(found);
-          break;
-        }
-      }
-      for (const item of items) {
-        const formatted = item.querySelector('yt-formatted-string');
-        const text = (formatted ? formatted.textContent : item.textContent) || '';
-        const aria = item.getAttribute('aria-label') || '';
-        const haystack = (text + ' ' + aria).toLowerCase();
-        for (const label of NOT_INTERESTED_LABELS) {
-          if (haystack.includes(label.toLowerCase())) {
-            return item;
-          }
-        }
-      }
-      return null;
     },
 
     async trigger(card) {
