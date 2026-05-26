@@ -9,7 +9,7 @@
     "test": "test"
   },
   "scripts": {
-    "test": "node --test test/handle.test.js test/import-validation.test.js test/detector.test.js"
+    "test": "node --test test/handle.test.js test/import-validation.test.js test/detector.test.js test/content-floating-ui.test.js"
   },
   "keywords": [],
   "author": "",

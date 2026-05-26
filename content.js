@@ -164,12 +164,14 @@
   // ----- hider モジュール -----
   const HIDDEN_ATTR = 'data-ync-hidden';
   const BUTTON_ATTR = 'data-ync-button';
+  const FLOATING_BOUND_ATTR = 'data-ync-floating-bound';
 
   const hider = {
     hideCard(card) {
       if (card.getAttribute(HIDDEN_ATTR) === '1') return;
       card.setAttribute(HIDDEN_ATTR, '1');
       card.style.display = 'none';
+      if (floatingUI.currentCard === card) floatingUI.hide();
     },
 
     unhideCard(card) {
@@ -179,7 +181,10 @@
     },
 
     injectBlockButton(card, channel, onClick) {
-      if (card.getAttribute(BUTTON_ATTR) === '1') return;
+      if (card.getAttribute(BUTTON_ATTR) === '1') {
+        floatingUI.observeCard(card);
+        return;
+      }
       card.setAttribute(BUTTON_ATTR, '1');
 
       const btn = document.createElement('button');
@@ -197,6 +202,7 @@
         onClick(channel);
       });
       card.appendChild(btn);
+      floatingUI.observeCard(card);
     },
 
     injectNotInterestedButton(card, onClick) {
@@ -449,7 +455,6 @@
         if (bootstrap.blockedHandles.has(ch.handle)) {
           hider.hideCard(card);
         } else {
-          // data-ync-button が既に付いていれば injectBlockButton は何もしない (idempotent)
           hider.injectBlockButton(card, ch, bootstrap.onBlockClicked);
           hider.injectNotInterestedButton(card, () => notInterested.trigger(card));
         }
@@ -515,6 +520,179 @@
     }
   };
 
+  // ----- floatingUI モジュール -----
+  // カード内の子要素は YouTube の CSS containment でスタッキングコンテキストに
+  // 閉じ込められ、動画プレビューの上に出せない。そのためボタンを document.body
+  // 直下に fixed で配置し、ホバー中のカード位置に追従させる。
+  const floatingUI = {
+    overlay: null,
+    blockBtn: null,
+    niBtn: null,
+    currentCard: null,
+    currentChannel: null,
+    hideTimer: null,
+
+    init() {
+      const el = document.createElement('div');
+      el.id = 'ync-floating-overlay';
+
+      const blockBtn = document.createElement('button');
+      blockBtn.textContent = '×';
+      blockBtn.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        if (!isExtensionContextAlive()) return;
+        if (this.currentChannel) bootstrap.onBlockClicked(this.currentChannel);
+      });
+
+      const niBtn = document.createElement('button');
+      niBtn.textContent = '⊘';
+      niBtn.title = 'この動画を興味なしにする';
+      niBtn.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        if (!isExtensionContextAlive()) return;
+        if (this.currentCard) notInterested.trigger(this.currentCard);
+      });
+
+      el.appendChild(blockBtn);
+      el.appendChild(niBtn);
+      document.body.appendChild(el);
+
+      this.overlay = el;
+      this.blockBtn = blockBtn;
+      this.niBtn = niBtn;
+
+      document.addEventListener('mouseover', (e) => {
+        const card = e.target.closest(VIDEO_CARD_SELECTORS);
+        if (card) { this.cancelHide(); this.show(card); return; }
+        if (this.overlay.contains(e.target)) { this.cancelHide(); }
+      });
+
+      document.addEventListener('mouseout', (e) => {
+        if (!e.relatedTarget) { this.scheduleHide(); return; }
+        const card = e.target.closest(VIDEO_CARD_SELECTORS);
+        if (card) {
+          if (card.contains(e.relatedTarget)) return;
+          if (this.overlay.contains(e.relatedTarget)) return;
+          // YouTube のプレビューはカード外の別 DOM が pointer target になることがある。
+          // DOM 上は mouseleave でも、座標がカード矩形内なら hover 継続として扱う。
+          if (this.isPointerInsideCardRect(e, card)) {
+            this.cancelHide();
+            this.reposition();
+            return;
+          }
+          this.scheduleHide();
+          return;
+        }
+        if (this.overlay.contains(e.target)) {
+          if (this.currentCard && this.currentCard.contains(e.relatedTarget)) return;
+          this.scheduleHide();
+        }
+      });
+
+      let scrollRAF = null;
+      document.addEventListener('scroll', () => {
+        if (!this.currentCard || this.overlay.style.display === 'none') return;
+        if (scrollRAF) return;
+        scrollRAF = requestAnimationFrame(() => {
+          scrollRAF = null;
+          this.reposition();
+        });
+      }, { passive: true, capture: true });
+
+      document.addEventListener('mousemove', (e) => {
+        if (!this.currentCard || this.overlay.style.display === 'none') return;
+        if (this.currentCard.contains(e.target) || this.overlay.contains(e.target)) {
+          this.cancelHide();
+          return;
+        }
+        if (this.isPointerInsideCardRect(e, this.currentCard)) {
+          this.cancelHide();
+          this.reposition();
+          return;
+        }
+        this.scheduleHide();
+      }, { passive: true });
+    },
+
+    show(card) {
+      if (card === this.currentCard) return;
+      const ch = detector.extractChannel(card);
+      if (!ch || bootstrap.blockedHandles.has(ch.handle) || detector.isMixCard(card)) {
+        this.hide();
+        return;
+      }
+      if (this.currentCard) this.currentCard.classList.remove('ync-hovered');
+      this.currentCard = card;
+      this.currentChannel = ch;
+      card.classList.add('ync-hovered');
+      this.blockBtn.title = `${ch.displayName} (${ch.handle}) をブロック`;
+      this.niBtn.style.display = notInterested.findMenuButton(card) ? '' : 'none';
+      this.reposition();
+      this.overlay.style.display = 'flex';
+    },
+
+    observeCard(card) {
+      if (card.getAttribute(FLOATING_BOUND_ATTR) === '1') return;
+      card.setAttribute(FLOATING_BOUND_ATTR, '1');
+
+      card.addEventListener('mouseenter', () => {
+        this.cancelHide();
+        this.show(card);
+      });
+
+      card.addEventListener('mouseleave', (e) => {
+        if (this.overlay.contains(e.relatedTarget)) return;
+        // プレビュー再生中は別 DOM への mouseleave が発生しても、
+        // ポインタがサムネイル領域内に残っていれば表示を維持する。
+        if (this.isPointerInsideCardRect(e, card)) {
+          this.cancelHide();
+          this.reposition();
+          return;
+        }
+        this.scheduleHide();
+      });
+    },
+
+    reposition() {
+      if (!this.currentCard) return;
+      const rect = this.currentCard.getBoundingClientRect();
+      this.overlay.style.left = (rect.left + 6) + 'px';
+      this.overlay.style.top = (rect.top + 6) + 'px';
+    },
+
+    isPointerInsideCardRect(event, card) {
+      if (!card || typeof event.clientX !== 'number' || typeof event.clientY !== 'number') {
+        return false;
+      }
+      const rect = card.getBoundingClientRect();
+      return (
+        event.clientX >= rect.left &&
+        event.clientX <= rect.right &&
+        event.clientY >= rect.top &&
+        event.clientY <= rect.bottom
+      );
+    },
+
+    hide() {
+      this.overlay.style.display = 'none';
+      if (this.currentCard) this.currentCard.classList.remove('ync-hovered');
+      this.currentCard = null;
+      this.currentChannel = null;
+    },
+
+    cancelHide() {
+      if (this.hideTimer) { clearTimeout(this.hideTimer); this.hideTimer = null; }
+    },
+
+    scheduleHide() {
+      this.cancelHide();
+      this.hideTimer = setTimeout(() => this.hide(), 300);
+    }
+  };
+
+  floatingUI.init();
   bootstrap.init();
 
   // extension context 無効時に observer と storage listener を安全に停止する。

@@ -1,13 +1,13 @@
 /* YouTube Channel Blocker content script styles */
 
-/* 動画カードを relative にして、ボタンを absolute で重ねられるようにする */
+/* 動画カードを relative にして、カード内フォールバックボタンを absolute で重ねられるようにする */
 ytd-rich-item-renderer,
 ytd-compact-video-renderer,
 yt-lockup-view-model {
   position: relative;
 }
 
-/* ブロックボタン & 興味なしボタン 共通スタイル */
+/* ----- カード内フォールバックボタン (プレビュー非再生時に CSS :hover で表示) ----- */
 .ync-block-btn,
 .ync-notinterested-btn {
   position: absolute;
@@ -28,24 +28,21 @@ yt-lockup-view-model {
   padding: 0;
 }
 
-/* ブロックボタン: 左上 (一番外) */
 .ync-block-btn {
   left: 6px;
 }
 
-/* 興味なしボタン: 左上 (× の隣)
- * 28px ボタン + 6px 余白 = 34px、さらに 6px の左マージン → left: 40px */
 .ync-notinterested-btn {
   left: 40px;
 }
 
-/* hover 時 / フォーカス時に可視化 */
-ytd-rich-item-renderer:hover .ync-block-btn,
-ytd-rich-item-renderer:hover .ync-notinterested-btn,
-ytd-compact-video-renderer:hover .ync-block-btn,
-ytd-compact-video-renderer:hover .ync-notinterested-btn,
-yt-lockup-view-model:hover .ync-block-btn,
-yt-lockup-view-model:hover .ync-notinterested-btn,
+/* CSS :hover フォールバック (floatingUI が効かない環境用) */
+ytd-rich-item-renderer:hover > .ync-block-btn,
+ytd-rich-item-renderer:hover > .ync-notinterested-btn,
+ytd-compact-video-renderer:hover > .ync-block-btn,
+ytd-compact-video-renderer:hover > .ync-notinterested-btn,
+yt-lockup-view-model:hover > .ync-block-btn,
+yt-lockup-view-model:hover > .ync-notinterested-btn,
 .ync-block-btn:focus,
 .ync-notinterested-btn:focus {
   opacity: 1;
@@ -56,5 +53,38 @@ yt-lockup-view-model:hover .ync-notinterested-btn,
 }
 
 .ync-notinterested-btn:hover {
+  background-color: rgba(120, 120, 120, 0.95);
+}
+
+/* ----- フローティングオーバーレイ (document.body 直下、常にプレビューの上) ----- */
+#ync-floating-overlay {
+  position: fixed;
+  z-index: 2147483647;
+  pointer-events: none;
+  display: none;
+  gap: 6px;
+}
+
+#ync-floating-overlay button {
+  pointer-events: auto;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: none;
+  background-color: rgba(0, 0, 0, 0.75);
+  color: #fff;
+  font-size: 16px;
+  line-height: 28px;
+  text-align: center;
+  cursor: pointer;
+  padding: 0;
+  transition: background-color 80ms ease;
+}
+
+#ync-floating-overlay button:first-child:hover {
+  background-color: rgba(204, 0, 0, 0.95);
+}
+
+#ync-floating-overlay button:last-child:hover {
   background-color: rgba(120, 120, 120, 0.95);
 }
